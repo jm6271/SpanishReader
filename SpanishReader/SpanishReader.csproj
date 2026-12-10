@@ -29,6 +29,12 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <CsWinRTAotWarningLevel>2</CsWinRTAotWarningLevel>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(EnableWhisperSmokeTest)' == 'true'">
+    <DefineConstants>$(DefineConstants);ENABLE_WHISPER_SMOKE_TEST</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(EnableWhisperSmokeTest)' != 'true'">
+    <Compile Remove="Verification\WhisperSmokeTest.cs" />
+  </ItemGroup>
   <ItemGroup>
     <None Remove="Views\ImportPage.xaml" />
   </ItemGroup>
