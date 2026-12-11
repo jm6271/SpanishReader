@@ -61,6 +61,9 @@ namespace SpanishReader
             services.AddSingleton<MainPageViewModel>();
             services.AddSingleton(_ => new ModelDownloadService(new HttpClient(),
                 Path.Combine(Path.GetDirectoryName(AppDataPath.GetDatabasePath())!, "Models", ModelDownloadService.FileName)));
+            services.AddSingleton<HttpClient>();
+            services.AddSingleton(sp => new WhisperModelService(sp.GetRequiredService<HttpClient>(),
+                Path.GetDirectoryName(AppDataPath.GetDatabasePath())!));
             services.AddSingleton<LlamaSharpLLMService>();
             services.AddSingleton<ILLMService>(sp => sp.GetRequiredService<LlamaSharpLLMService>());
             services.AddSingleton<MainPage>();

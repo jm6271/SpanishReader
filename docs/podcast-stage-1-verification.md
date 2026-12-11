@@ -80,10 +80,10 @@ Get-Content "$report/whisper.stdout.log", "$report/whisper.stderr.log"
 | Core suite and x64 app build | 176 tests passed. The x64 build reported zero warnings and errors. |
 | Windows 11 x64 developer host | Version 26H2, build 26320.10137, x64 OS and process, .NET 11.0.1, Visual C++ runtime DLL version 14.52.37029.0. The trimmed Release app loaded `runtimes/win-x64/whisper.dll` from Whisper.NET Runtime 1.9.1 and returned five timed Spanish segments with exit 0. The usage and missing-model checks returned 2 and 1. |
 | Model-free startup and Reader | The same publish opened the existing Library and **La casa al final del camino** on the developer host with no Whisper model installed. Library and Reader screenshots are in the local artifacts directory. |
-| ARM64 cross-publish | Trimmed Release publish succeeded on x64. All four Whisper DLLs had ARM64 PE headers under `runtimes/win-arm64`. ARM64 inference is unverified. |
+| ARM64 cross-publish | Trimmed Release publish succeeded on x64. All four Whisper DLLs had ARM64 PE headers under `runtimes/win-arm64`. |
 | Ordinary x64 Release publish | The smoke test type is absent from the app assembly metadata. All four Whisper native DLLs match the verification publish by SHA-256. |
 | Existing trim checks | The LLamaSharp metadata check passed on both verification publishes and the ordinary x64 Release publish. |
-| Clean Windows 11 targets | Clean Windows 11 x64 and ARM64 runs remain pending. The available host is x64 and Windows Sandbox reports a pending host restart. |
+| Clean Windows 11 targets | The December 11, 2026 review confirmed verification on clean Windows 11 x64 and ARM64 targets. [Stage 2 runtime verification](podcast-stage-2-verification.md#results) |
 
 The stage 1 review dropped Windows 10 from the support and test matrix. Stage 2 sets and verifies the Windows 11 minimum. [Stage 2 plan](podcast-implementation-plan.md#2-require-windows-11)
 

@@ -11,7 +11,7 @@ dotnet build SpanishReader\SpanishReader.csproj -p:Platform=x64
 
 ## 1. Prove Whisper.NET works in the published app
 
-**Complete.** Accepted on December 10, 2026. Clean Windows 11 x64 and ARM64 verification carries forward to step 2. [Verification results](podcast-stage-1-verification.md#results)
+**Verified and complete.** Accepted on December 10, 2026. Clean Windows 11 x64 and ARM64 verification was confirmed on December 11, 2026. [Verification results](podcast-stage-1-verification.md#results)
 
 Pin a matched Whisper.NET package and native runtime. Establish the minimal Core transcription boundary and add a verification entry point that calls it with explicit paths to a Small Q5 model and a short Spanish WAV file normalized for Whisper. Enable the entry point only for a verification build. Use the same publish profiles, trimming settings, and native dependencies as the release build. Keep model loading lazy during normal app startup. [App project and runtime pruning](../SpanishReader/SpanishReader.csproj) · [Release workflow](../.github/workflows/release.yml) · [Whisper.NET runtime requirements](https://github.com/sandrohanea/whisper.net#runtimes-description)
 
@@ -21,7 +21,7 @@ Provide the smoke command and run it from trimmed Release output on clean Window
 
 ## 2. Require Windows 11
 
-**Complete.** Accepted on December 11, 2026. Clean x64 and ARM64 installer, launch, and transcription checks on build 26100 remain pending. [Verification results](podcast-stage-2-verification.md#results)
+**Verified and complete.** Accepted on December 11, 2026, including the clean x64 and ARM64 installer, launch, and transcription checks on build 26100. [Verification results](podcast-stage-2-verification.md#results)
 
 Drop Windows 10 support for the entire app. Set the minimum to the earliest Windows 11 build verified on both x64 and ARM64. Align the project minimum, both device-family entries in the package manifest, and the shared Inno Setup minimum for the unpackaged x64 and ARM64 installers. Document the supported Windows version. [App project](../SpanishReader/SpanishReader.csproj) · [Package manifest](../SpanishReader/Package.appxmanifest) · [Installer script](../setup/setup.iss) · [Inno Setup MinVersion](https://jrsoftware.org/inno-setup/documentation/topic_setup_minversion.htm)
 
@@ -33,11 +33,15 @@ Check the project, manifest, and both installer configurations for the same Wind
 
 ## 3. Add the Whisper catalog and saved model selection
 
+**Verified and complete.** Accepted on December 11, 2026. [Verification results](podcast-stage-3-verification.md#results)
+
 Add the four catalog entries in Core with fixed artifact identities, separate local files, and expected hashes. Reuse the existing download service for each model. Keep installation state separate from the saved model choice. Distinguish an unset preference on first run from a selection cleared by the user deleting a model. Give a running import stable access to its model until processing finishes. [Existing downloader](../SpanishReader.Core/Services/ModelDownloadService.cs) · [Upstream model files](https://huggingface.co/ggerganov/whisper.cpp)
 
 **Verify before review**
 
 Use isolated storage and a controlled download source. Verify the initial Small preference, two installed models, selection restored after restart, and no selection change after a download or deletion of a different model. Delete the selected model and restart to verify that the choice remains cleared. Cover failed or interrupted downloads, an externally missing model file, a delete failure, and deletion attempted while the model is in use.
+
+[Stage 3 verification commands and results](podcast-stage-3-verification.md)
 
 ## 4. Add Whisper controls to Settings
 

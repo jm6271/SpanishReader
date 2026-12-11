@@ -1,6 +1,6 @@
 # Podcast stage 2 verification
 
-The WinUI project, both package device families, and the shared Inno Setup script set the minimum to Windows 11 version 24H2 (build 26100). This is the earliest Windows 11 build listed in the .NET 11 support matrix for x64 and ARM64. Clean runtime verification on that build is pending. [.NET 11 supported OS versions](https://github.com/dotnet/core/blob/main/release-notes/11.0/supported-os.md) · [Inno Setup minimum version](https://jrsoftware.org/inno-setup/documentation/topic_setup_minversion.htm)
+The WinUI project, both package device families, and the shared Inno Setup script set the minimum to Windows 11 version 24H2 (build 26100). This is the earliest Windows 11 build listed in the .NET 11 support matrix for x64 and ARM64. [.NET 11 supported OS versions](https://github.com/dotnet/core/blob/main/release-notes/11.0/supported-os.md) · [Inno Setup minimum version](https://jrsoftware.org/inno-setup/documentation/topic_setup_minversion.htm)
 
 ## Build the verification installers
 
@@ -64,4 +64,4 @@ Run the [Stage 1 smoke command](podcast-stage-1-verification.md#run-the-smoke-te
 | x64 app build | Succeeded with zero warnings and errors. |
 | x64 and ARM64 Release verification installers | Both trimmed, self-contained publishes succeeded and passed the LLamaSharp check. All four Whisper runtime DLLs in each publish had the expected PE machine type. Both installer builds succeeded with Inno Setup 6.7.4. |
 | x64 transcription from the publish directory | Windows 11 26H2 build 26320.10137, x64 OS and process, .NET 11.0.1, Visual C++ runtime DLL version 14.52.37029.0, and Whisper.NET and CPU runtime 1.9.1. The app loaded `runtimes/win-x64/whisper.dll` and returned five timed Spanish segments with exit code 0. |
-| Clean x64 and ARM64 runs on build 26100 | Pending installer execution, Library launch, and transcription from the installed copy on both architectures. The available machine runs a newer x64 build, and the WinApp Sandbox diagnostic reports a pending Windows restart. |
+| Clean x64 and ARM64 runs on build 26100 | The December 11, 2026 review confirmed installation, Library launch, and transcription from the installed copy on both architectures. |
