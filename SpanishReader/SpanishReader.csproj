@@ -4,7 +4,7 @@
     <TargetFramework>net11.0-windows10.0.26100.0</TargetFramework>
     <!-- Use Windows SDK projections with trim annotations for CsWinRT. -->
     <WindowsSdkPackageVersion>10.0.26100.87</WindowsSdkPackageVersion>
-    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+    <TargetPlatformMinVersion>10.0.26100.0</TargetPlatformMinVersion>
     <RootNamespace>SpanishReader</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <!-- Task Manager's process rows use the executable's embedded icon. -->
@@ -29,6 +29,12 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <CsWinRTAotWarningLevel>2</CsWinRTAotWarningLevel>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(EnableWhisperSmokeTest)' == 'true'">
+    <DefineConstants>$(DefineConstants);ENABLE_WHISPER_SMOKE_TEST</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(EnableWhisperSmokeTest)' != 'true'">
+    <Compile Remove="Verification\WhisperSmokeTest.cs" />
+  </ItemGroup>
   <ItemGroup>
     <None Remove="Views\ImportPage.xaml" />
   </ItemGroup>

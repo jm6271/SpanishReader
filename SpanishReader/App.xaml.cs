@@ -61,6 +61,9 @@ namespace SpanishReader
             services.AddSingleton<MainPageViewModel>();
             services.AddSingleton(_ => new ModelDownloadService(new HttpClient(),
                 Path.Combine(Path.GetDirectoryName(AppDataPath.GetDatabasePath())!, "Models", ModelDownloadService.FileName)));
+            services.AddSingleton<HttpClient>();
+            services.AddSingleton(sp => new WhisperModelService(sp.GetRequiredService<HttpClient>(),
+                Path.GetDirectoryName(AppDataPath.GetDatabasePath())!));
             services.AddSingleton<LlamaSharpLLMService>();
             services.AddSingleton<ILLMService>(sp => sp.GetRequiredService<LlamaSharpLLMService>());
             services.AddSingleton<MainPage>();
@@ -109,6 +112,16 @@ namespace SpanishReader
         /// <param name="args">Details about the launch request and process.</param>
         protected override void OnLaunched(Microsoft.UI.Xaml.LaunchActivatedEventArgs args)
         {
+#if ENABLE_WHISPER_SMOKE_TEST
+            var commandLine = Environment.GetCommandLineArgs();
+            if (commandLine.Length > 1 && commandLine[1] == "--verify-whisper")
+            {
+                // Run before opening a window or resolving services that use app data.
+                Environment.Exit(Task.Run(() => Verification.WhisperSmokeTest.RunAsync(commandLine[2..]))
+                    .GetAwaiter().GetResult());
+                return;
+            }
+#endif
             DispatcherQueue = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
             // Resolve eagerly so the app has one LLM service throughout its lifetime.
             var downloader = Services.GetRequiredService<ModelDownloadService>();

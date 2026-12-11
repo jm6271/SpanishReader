@@ -4,6 +4,8 @@
 
 SpanishReader is a Windows app for reading Spanish stories with sentence-by-sentence English translations. Stories and translations are stored locally, and translation uses a bundled offline model.
 
+SpanishReader requires Windows 11 version 24H2 (build 26100) or later. Installers are available for x64 and ARM64.
+
 ## Using the app
 
 1. In the library, select **Import**. Enter a Spanish title, CEFR level, and Spanish story text; an English title and author are optional. Select **Import story** to translate and save it.
