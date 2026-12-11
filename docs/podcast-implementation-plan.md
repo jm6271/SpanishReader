@@ -21,11 +21,15 @@ Provide the smoke command and run it from trimmed Release output on clean Window
 
 ## 2. Require Windows 11
 
+**Complete.** Accepted on December 11, 2026. Clean x64 and ARM64 installer, launch, and transcription checks on build 26100 remain pending. [Verification results](podcast-stage-2-verification.md#results)
+
 Drop Windows 10 support for the entire app. Set the minimum to the earliest Windows 11 build verified on both x64 and ARM64. Align the project minimum, both device-family entries in the package manifest, and the shared Inno Setup minimum for the unpackaged x64 and ARM64 installers. Document the supported Windows version. [App project](../SpanishReader/SpanishReader.csproj) · [Package manifest](../SpanishReader/Package.appxmanifest) · [Installer script](../setup/setup.iss) · [Inno Setup MinVersion](https://jrsoftware.org/inno-setup/documentation/topic_setup_minversion.htm)
 
 **Verify before review**
 
 Check the project, manifest, and both installer configurations for the same Windows 11 minimum. On that build, verify both architectures can install and launch. Run the step 1 verification command from an installation produced by the same script to confirm transcription. All runtime and installer testing is on Windows 11.
+
+[Stage 2 verification commands and results](podcast-stage-2-verification.md)
 
 ## 3. Add the Whisper catalog and saved model selection
 

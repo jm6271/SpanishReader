@@ -30,6 +30,8 @@ AppSupportURL={#MyAppURL}
 AppUpdatesURL={#MyAppURL}
 DefaultDirName={autopf}\{#MyAppName}
 UninstallDisplayIcon={app}\{#MyAppExeName}
+; Require Windows 11, version 24H2 (build 26100), for both installer architectures.
+MinVersion=10.0.26100
 ; Match the installer to its published binary and use the native 64-bit paths.
 ArchitecturesAllowed={#AllowedArchitecture}
 ArchitecturesInstallIn64BitMode={#AllowedArchitecture}
