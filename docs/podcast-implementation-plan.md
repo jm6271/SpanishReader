@@ -57,11 +57,15 @@ In the normal Settings page, start and cancel a download, retry it, install two 
 
 ## 5. Store podcast episodes and timed sentences
 
+**Verified and complete.** Accepted on December 12, 2026. [Verification results](podcast-stage-5-verification.md#results)
+
 Add podcast metadata and sentence records through the SQLite schema migration path. Use the same database with separate podcast tables. Store a relative audio path, date added, and ordered Spanish and English sentences with timing. Support reading episode summaries separately from loading the full transcript. Keep the story repository’s existing behavior. [SQLite schema and migration](../SpanishReader.Core/Services/SqliteStoryRepository.cs) · [Existing repository tests](../SpanishReader.Core.Tests/StoryRepositoryTests.cs)
 
 **Verify before review**
 
 Upgrade a database at schema version 4 containing stories, saved translations, and bundled-story records. Close and reopen it, verify the original records, and round-trip a podcast and its ordered sentences. Verify a failed episode write leaves no episode or sentence rows. Test a fresh database and a repeated open.
+
+[Stage 5 verification commands and results](podcast-stage-5-verification.md)
 
 ## 6. Manage podcast audio files and cleanup
 
