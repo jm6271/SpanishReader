@@ -45,11 +45,15 @@ Use isolated storage and a controlled download source. Verify the initial Small 
 
 ## 4. Add Whisper controls to Settings
 
+**Verified and complete.** Accepted on December 12, 2026. [Verification results](podcast-stage-4-verification.md#results)
+
 Bind a podcast transcription section to the catalog. Show the current selection, per-model installed status, download size and progress, cancellation, retry, selection, and deletion. Follow the existing optional model UI and preserve its download and removal behavior for the current language and read-aloud models. [Settings page](../SpanishReader/Views/SettingsPage.xaml) · [Settings view model](../SpanishReader.Core/ViewModels/SettingsPageViewModel.cs) · [Existing download view model](../SpanishReader.Core/ViewModels/ModelDownloadViewModel.cs)
 
 **Verify before review**
 
 In the normal Settings page, start and cancel a download, retry it, install two models, switch the selection, restart the app, and delete the selected model. Confirm Settings shows no selected model afterward. Check keyboard access and verify the existing model controls still show the correct states.
+
+[Stage 4 verification commands and results](podcast-stage-4-verification.md)
 
 ## 5. Store podcast episodes and timed sentences
 

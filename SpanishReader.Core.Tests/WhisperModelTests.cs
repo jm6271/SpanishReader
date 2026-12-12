@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using SpanishReader.Core.Models;
 using SpanishReader.Core.Services;
+using SpanishReader.Core.ViewModels;
 using static SpanishReader.Core.Models.WhisperModelId;
 
 namespace SpanishReader.Core.Tests;
@@ -228,6 +229,77 @@ public sealed class WhisperModelTests : IDisposable
         Assert.Equal(SmallQ5, models.SelectedModel);
     }
 
+    [Fact]
+    public async Task SettingsCanCancelAndRetryOneModelWithoutChangingTheSelection()
+    {
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        int attempts = 0;
+        using var client = new HttpClient(new ModelHandler(async (request, cancellationToken) =>
+        {
+            if (++attempts == 1)
+            {
+                started.SetResult();
+                await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            }
+            return attempts == 2 ? new(HttpStatusCode.ServiceUnavailable) : RespondWithModel(request);
+        }));
+        var settings = new WhisperSettingsViewModel(Open(client));
+        await settings.RefreshAsync();
+        var small = settings.Models.Single(model => model.Id == SmallQ5);
+        var other = settings.Models.Single(model => model.Id == BaseQ5);
+
+        var download = other.DownloadCommand.ExecuteAsync(null);
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.True(other.IsDownloading);
+        Assert.True(small.CanDownload);
+        other.CancelDownloadCommand.Execute(null);
+        await download;
+        Assert.Equal("Download paused", other.Status);
+        Assert.True(other.CanDownload);
+        Assert.False(other.IsInstalled);
+
+        await other.DownloadCommand.ExecuteAsync(null);
+        Assert.Equal("Retry download", other.DownloadLabel);
+        Assert.NotEmpty(other.ErrorMessage);
+        await other.DownloadCommand.ExecuteAsync(null);
+        Assert.True(other.IsInstalled);
+        Assert.Empty(other.ErrorMessage);
+        Assert.True(other.CanSelect);
+        Assert.True(small.IsSelected);
+    }
+
+    [Fact]
+    public async Task SettingsShowsTheSavedChoiceAndRefreshesAfterDeletingIt()
+    {
+        using var client = new HttpClient(new ModelHandler(RespondWithModel));
+        var settings = new WhisperSettingsViewModel(Open(client));
+        await settings.RefreshAsync();
+        var small = settings.Models.Single(model => model.Id == SmallQ5);
+        var other = settings.Models.Single(model => model.Id == BaseQ5);
+
+        Assert.True(small.IsSelected);
+        Assert.False(small.IsInstalled);
+        await small.DownloadCommand.ExecuteAsync(null);
+        await other.DownloadCommand.ExecuteAsync(null);
+        await other.SelectCommand.ExecuteAsync(null);
+        Assert.True(other.IsSelected);
+        Assert.False(small.IsSelected);
+
+        settings = new WhisperSettingsViewModel(Open(client));
+        await settings.RefreshAsync();
+        other = settings.Models.Single(model => model.Id == BaseQ5);
+        Assert.True(other.IsSelected);
+        Assert.True(other.CanDelete);
+        await other.DeleteCommand.ExecuteAsync(null);
+        Assert.Equal("No model selected", settings.SelectionStatus);
+        Assert.False(other.IsInstalled);
+        Assert.True(settings.Models.Single(model => model.Id == SmallQ5).IsInstalled);
+
+        settings = new WhisperSettingsViewModel(Open(client));
+        await settings.RefreshAsync();
+        Assert.Equal("No model selected", settings.SelectionStatus);
+    }
+
     private WhisperModelService Open(HttpClient client) => new(client, _data.FullName,
         WhisperModelCatalog.Models.Select(model => model with
         {
@@ -251,10 +323,13 @@ public sealed class WhisperModelTests : IDisposable
 
     public void Dispose() => _data.Delete(recursive: true);
 
-    private sealed class ModelHandler(Func<HttpRequestMessage, HttpResponseMessage> send) : HttpMessageHandler
+    private sealed class ModelHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> send) : HttpMessageHandler
     {
+        public ModelHandler(Func<HttpRequestMessage, HttpResponseMessage> send)
+            : this((request, _) => Task.FromResult(send(request))) { }
+
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            Task.FromResult(send(request));
+            send(request, cancellationToken);
     }
 
     private sealed class InlineProgress(Action<(long Received, long? Total)> report) : IProgress<(long Received, long? Total)>

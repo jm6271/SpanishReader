@@ -1,5 +1,6 @@
-using Microsoft.UI.Xaml.Controls;
+using CommunityToolkit.Mvvm.Input;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using SpanishReader.Core.ViewModels;
 
 namespace SpanishReader.Views;
@@ -10,6 +11,7 @@ public sealed partial class SettingsPage : Page
     public ModelDownloadViewModel LanguageModel => ViewModel.LanguageModel;
     public ModelDownloadViewModel ReadAloudModel => ViewModel.ReadAloudModel;
     public ReadAloudViewModel ReadAloud => ViewModel.ReadAloud;
+    public WhisperSettingsViewModel Whisper => ViewModel.Whisper;
 
     public SettingsPage(SettingsPageViewModel viewModel)
     {
@@ -17,15 +19,23 @@ public sealed partial class SettingsPage : Page
         InitializeComponent();
     }
 
+    private async void OnLoaded(object sender, RoutedEventArgs e) => await Whisper.RefreshAsync();
+
     private async void OnDeleteClicked(object sender, RoutedEventArgs e) =>
-        await ConfirmDeleteAsync(ViewModel.LanguageModel, "Delete language model?");
+        await ConfirmDeleteAsync(ViewModel.LanguageModel.CanDelete, ViewModel.LanguageModel.DeleteCommand, "Delete language model?");
 
     private async void OnDeleteReadAloudClicked(object sender, RoutedEventArgs e) =>
-        await ConfirmDeleteAsync(ViewModel.ReadAloudModel, "Delete read-aloud model?");
+        await ConfirmDeleteAsync(ViewModel.ReadAloudModel.CanDelete, ViewModel.ReadAloudModel.DeleteCommand, "Delete read-aloud model?");
 
-    private async Task ConfirmDeleteAsync(ModelDownloadViewModel model, string title)
+    private async void OnDeleteWhisperClicked(object sender, RoutedEventArgs e)
     {
-        if (!model.CanDelete) return;
+        if (sender is Button { Tag: WhisperModelViewModel model })
+            await ConfirmDeleteAsync(model.CanDelete, model.DeleteCommand, $"Delete {model.Name}?");
+    }
+
+    private async Task ConfirmDeleteAsync(bool canDelete, IAsyncRelayCommand deleteCommand, string title)
+    {
+        if (!canDelete) return;
         var answer = await new ContentDialog
         {
             XamlRoot = XamlRoot,
@@ -36,6 +46,6 @@ public sealed partial class SettingsPage : Page
             DefaultButton = ContentDialogButton.Close
         }.ShowAsync();
         if (answer == ContentDialogResult.Primary)
-            await model.DeleteCommand.ExecuteAsync(null);
+            await deleteCommand.ExecuteAsync(null);
     }
 }

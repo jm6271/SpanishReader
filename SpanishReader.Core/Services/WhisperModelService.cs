@@ -23,13 +23,12 @@ public sealed class WhisperModelService
             expectedSizeBytes: model.DownloadSizeBytes)));
     }
 
-    public WhisperModelId? SelectedModel
+    public WhisperModelId? SelectedModel => GetSelectedModelAsync().GetAwaiter().GetResult();
+
+    public async Task<WhisperModelId?> GetSelectedModelAsync(CancellationToken cancellationToken = default)
     {
-        get
-        {
-            using var preferenceLock = AcquirePreferenceLockAsync().GetAwaiter().GetResult();
-            return ReadSelection();
-        }
+        using var preferenceLock = await AcquirePreferenceLockAsync(cancellationToken).ConfigureAwait(false);
+        return ReadSelection();
     }
 
     public bool IsInstalled(WhisperModelId id) => _models[id].Download.IsInstalled;
