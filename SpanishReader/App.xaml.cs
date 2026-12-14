@@ -54,8 +54,12 @@ namespace SpanishReader
                 Path.Combine(Path.GetDirectoryName(AppDataPath.GetDatabasePath())!, "theme.txt")));
             services.AddSingleton(_ => new WindowPlacementStore(
                 Path.Combine(Path.GetDirectoryName(AppDataPath.GetDatabasePath())!, "window-placement.json")));
-            services.AddSingleton<IStoryRepository>(_ => new SqliteStoryRepository(
+            services.AddSingleton(_ => new SqliteStoryRepository(
                 AppDataPath.GetDatabasePath(), Path.Combine(AppContext.BaseDirectory, "BundledStories")));
+            services.AddSingleton<IStoryRepository>(sp => sp.GetRequiredService<SqliteStoryRepository>());
+            services.AddSingleton<IPodcastRepository>(sp => sp.GetRequiredService<SqliteStoryRepository>());
+            services.AddSingleton(sp => new PodcastAudioStorage(Path.GetDirectoryName(AppDataPath.GetDatabasePath())!,
+                sp.GetRequiredService<IPodcastRepository>()));
             services.AddSingleton<ITranslationService>(_ => new BergamotTranslationService(
                 Path.Combine(AppContext.BaseDirectory, "TranslationModels", "esen", "config.yml")));
             services.AddSingleton<MainPageViewModel>();
@@ -135,6 +139,18 @@ namespace SpanishReader
             Window.AppWindow.Closing += OnWindowClosing;
             Window.Closed += OnWindowClosed;
             Window.Activate();
+
+            var podcastAudio = Services.GetRequiredService<PodcastAudioStorage>();
+            // Recovery is best-effort on launch. A storage problem should leave the
+            // story library usable and can be retried on a later launch or delete.
+            _ = Task.Run(async () =>
+            {
+                try { await podcastAudio.CleanupAsync().ConfigureAwait(false); }
+                catch (Exception exception)
+                {
+                    System.Diagnostics.Trace.TraceWarning("Podcast audio recovery failed: {0}", exception);
+                }
+            });
         }
 
         private async void OnWindowClosing(AppWindow sender, AppWindowClosingEventArgs args)

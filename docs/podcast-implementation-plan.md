@@ -69,11 +69,15 @@ Upgrade a database at schema version 4 containing stories, saved translations, a
 
 ## 6. Manage podcast audio files and cleanup
 
+**Verified and complete.** Accepted on December 14, 2026. [Verification results](podcast-stage-6-verification.md#results)
+
 Add Core storage for uniquely named audio copies in the app’s podcast directory. Stage before decoding, publish the saved episode only after its audio is in place, and keep recovery limited to files owned by this feature. Make deletion and cleanup retryable across file and database failures. Use the established app data root. [App data path](../SpanishReader/Services/AppDataPath.cs)
 
 **Verify before review**
 
 Against temporary storage, move the source and reopen the saved episode. Simulate a cancelled copy, failed database write after the audio is in place, and restart with an abandoned staged file. Check that no incomplete episode becomes visible and that cleanup leaves other episodes and the source file intact. Force a delete or cleanup failure and verify recovery on retry.
+
+[Stage 6 verification commands and results](podcast-stage-6-verification.md)
 
 ## 7. Decode the supported audio formats
 

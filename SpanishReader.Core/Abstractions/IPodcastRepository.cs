@@ -13,4 +13,7 @@ public interface IPodcastRepository
 
     /// <summary>Loads one episode with its ordered transcript, or returns null if it is absent.</summary>
     Task<PodcastEpisode?> GetEpisodeAsync(long episodeId);
+
+    /// <summary>Removes the episode and transcript together. An absent episode is already deleted.</summary>
+    Task DeleteEpisodeAsync(long episodeId);
 }

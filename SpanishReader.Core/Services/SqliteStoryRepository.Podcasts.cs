@@ -116,6 +116,19 @@ public sealed partial class SqliteStoryRepository
         });
     }
 
+    public Task DeleteEpisodeAsync(long episodeId)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(episodeId);
+        return ExecuteAsync(connection =>
+        {
+            using var command = connection.CreateCommand();
+            // SQLite removes the transcript through the episode's cascade constraint.
+            command.CommandText = "DELETE FROM PodcastEpisodes WHERE Id = $id;";
+            command.Parameters.AddWithValue("$id", episodeId);
+            return command.ExecuteNonQuery();
+        });
+    }
+
     private static PodcastEpisodeSummary ReadEpisodeSummary(SqliteDataReader reader) =>
         new(reader.GetInt64(0), reader.GetString(1), reader.GetString(2),
             DateTime.Parse(reader.GetString(3), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind));
