@@ -3,14 +3,16 @@ using CommunityToolkit.Mvvm.Input;
 using System.Collections.ObjectModel;
 using SpanishReader.Core.Models;
 using SpanishReader.Core.Abstractions;
+using SpanishReader.Core.Services;
 
 namespace SpanishReader.Core.ViewModels;
 
 public partial class MainPageViewModel(IStoryRepository repository, INavigationService navigationService) : ObservableObject
 {
     private bool _reloadRequested;
-    // Keep the complete snapshot so changing criteria can restore hidden stories.
-    private readonly List<Story> _allStories = [];
+    // Keep the complete snapshot so changing criteria can restore hidden items.
+    private readonly List<LibraryItem> _allItems = [];
+    private LibraryQueryResult _libraryResult = new([], 0);
 
     [ObservableProperty] public partial LibrarySortOrder SelectedSortOrder { get; set; } = LibrarySortOrder.NewestFirst;
     [ObservableProperty] public partial CEFR? SelectedLevel { get; set; }
@@ -45,26 +47,16 @@ public partial class MainPageViewModel(IStoryRepository repository, INavigationS
     public partial bool IsDeleting { get; set; }
 
     public bool CanUseLibrary => !IsDeleting;
-    public bool IsEmpty => !IsLoading && ErrorMessage.Length == 0 && _allStories.Count == 0;
-    public bool HasNoResults => !IsLoading && ErrorMessage.Length == 0 && _allStories.Count > 0 && Stories.Count == 0;
+    public bool IsEmpty => !IsLoading && ErrorMessage.Length == 0 && _libraryResult.IsEmpty;
+    public bool HasNoResults => !IsLoading && ErrorMessage.Length == 0 && _libraryResult.HasNoResults;
 
     private void RefreshVisibleStories()
     {
-        var query = SearchText.Trim();
-        var matches = _allStories.Where(story =>
-            (SelectedLevel is null || story.Level == SelectedLevel) &&
-            (query.Length == 0 || story.Title.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-             story.EnglishTitle.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-             story.Author.Contains(query, StringComparison.OrdinalIgnoreCase)));
-        var ordered = SelectedSortOrder switch
-        {
-            LibrarySortOrder.OldestFirst => matches.OrderBy(s => s.DateAdded).ThenBy(s => s.Id),
-            LibrarySortOrder.CefrAscending => matches.OrderBy(s => s.Level).ThenByDescending(s => s.DateAdded).ThenByDescending(s => s.Id),
-            LibrarySortOrder.CefrDescending => matches.OrderByDescending(s => s.Level).ThenByDescending(s => s.DateAdded).ThenByDescending(s => s.Id),
-            _ => matches.OrderByDescending(s => s.DateAdded).ThenByDescending(s => s.Id)
-        };
+        _libraryResult = LibraryQuery.Apply(_allItems, SelectedSortOrder, SelectedLevel, SearchText);
         Stories.Clear();
-        foreach (var story in ordered) Stories.Add(story);
+        // The WinUI Library still binds directly to story objects.
+        foreach (var item in _libraryResult.Items)
+            if (item.Story is { } story) Stories.Add(story);
         OnPropertyChanged(nameof(IsEmpty));
         OnPropertyChanged(nameof(HasNoResults));
     }
@@ -106,8 +98,8 @@ public partial class MainPageViewModel(IStoryRepository repository, INavigationS
                 try
                 {
                     var stories = await repository.GetAllAsync();
-                    _allStories.Clear();
-                    _allStories.AddRange(stories);
+                    _allItems.Clear();
+                    _allItems.AddRange(stories.Select(story => new LibraryItem(story)));
                     RefreshVisibleStories();
                 }
                 catch (Exception)
@@ -151,7 +143,7 @@ public partial class MainPageViewModel(IStoryRepository repository, INavigationS
         try
         {
             await repository.DeleteAsync(story.Id);
-            _allStories.RemoveAll(item => item.Id == story.Id);
+            _allItems.RemoveAll(item => item.Key == (LibraryMediaType.Story, story.Id));
             RefreshVisibleStories();
             SuccessMessage = $"Deleted “{story.Title}”.";
             // Queue a final read even if an earlier snapshot is still loading.

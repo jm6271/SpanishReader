@@ -1,5 +1,6 @@
 using SpanishReader.Core.Abstractions;
 using SpanishReader.Core.Models;
+using SpanishReader.Core.Services;
 using SpanishReader.Core.ViewModels;
 
 namespace SpanishReader.Core.Tests;
@@ -8,6 +9,79 @@ public class LibraryQueryTests
 {
     private static Story Story(long id, CEFR level = CEFR.A1, int day = 1) =>
         new() { Id = id, Title = $"Título {id}", Level = level, DateAdded = new DateTime(2026, 1, day) };
+
+    private static LibraryItem Podcast(long id, string title, int day) =>
+        new(new PodcastEpisodeSummary(id, title, $"podcasts/{id}.mp3", new DateTime(2026, 1, day)));
+
+    private static readonly LibraryItem[] MixedItems =
+    [
+        Podcast(1, "Bosque de noche", 2),
+        new(Story(2, CEFR.A1)),
+        Podcast(3, "Mar abierto", 3),
+        new(Story(1, CEFR.B1, 2))
+    ];
+
+    [Theory]
+    [InlineData(LibraryMediaFilter.All, "Podcast:3,Story:1,Podcast:1,Story:2")]
+    [InlineData(LibraryMediaFilter.Stories, "Story:1,Story:2")]
+    [InlineData(LibraryMediaFilter.Podcasts, "Podcast:3,Podcast:1")]
+    public void FiltersMixedMediaAndKeepsBothItemsWithTheSameId(LibraryMediaFilter filter, string expected)
+    {
+        var result = LibraryQuery.Apply(MixedItems, mediaFilter: filter);
+
+        Assert.Equal(expected, Keys(result));
+        Assert.False(result.IsEmpty);
+        Assert.False(result.HasNoResults);
+    }
+
+    [Theory]
+    [InlineData(LibrarySortOrder.NewestFirst, "Podcast:3,Story:1,Podcast:1,Story:2")]
+    [InlineData(LibrarySortOrder.OldestFirst, "Story:2,Story:1,Podcast:1,Podcast:3")]
+    [InlineData(LibrarySortOrder.CefrAscending, "Story:2,Story:1,Podcast:3,Podcast:1")]
+    [InlineData(LibrarySortOrder.CefrDescending, "Story:1,Story:2,Podcast:3,Podcast:1")]
+    public void SortsMixedMediaWithDeterministicTiesAndUngradedPodcastsLastInCefrOrder(
+        LibrarySortOrder sortOrder, string expected)
+    {
+        Assert.Equal(expected, Keys(LibraryQuery.Apply(MixedItems, sortOrder)));
+        Assert.Equal(expected, Keys(LibraryQuery.Apply(MixedItems.Reverse().ToArray(), sortOrder)));
+    }
+
+    [Fact]
+    public void CombinesTitleSearchWithMediaAndLevelFilters()
+    {
+        var story = new LibraryItem(new Story
+        {
+            Id = 1, Title = "El paseo", EnglishTitle = "Forest walk", Author = "Ana", Level = CEFR.B1
+        });
+        var podcast = Podcast(1, "Bosque de noche", 2);
+        LibraryItem[] items = [story, podcast];
+
+        Assert.Same(podcast, Assert.Single(LibraryQuery.Apply(items, searchText: "  bOSQUE  ").Items));
+        Assert.True(LibraryQuery.Apply(items, searchText: "bosque", mediaFilter: LibraryMediaFilter.Stories).HasNoResults);
+        Assert.Same(story, Assert.Single(LibraryQuery.Apply(items, searchText: "forest").Items));
+        Assert.Same(story, Assert.Single(LibraryQuery.Apply(items, searchText: "ana").Items));
+        Assert.True(LibraryQuery.Apply(items, searchText: "1.mp3").HasNoResults);
+        Assert.Same(story, Assert.Single(LibraryQuery.Apply(items, level: CEFR.B1).Items));
+        Assert.True(LibraryQuery.Apply(items, level: CEFR.B1, mediaFilter: LibraryMediaFilter.Podcasts).HasNoResults);
+        Assert.Same(podcast, Assert.Single(LibraryQuery.Apply(items, mediaFilter: LibraryMediaFilter.Podcasts).Items));
+    }
+
+    [Fact]
+    public void DistinguishesAnEmptyLibraryFromAQueryWithoutMatches()
+    {
+        var empty = LibraryQuery.Apply([], searchText: "podcast");
+        Assert.Empty(empty.Items);
+        Assert.True(empty.IsEmpty);
+        Assert.False(empty.HasNoResults);
+
+        var noResults = LibraryQuery.Apply(MixedItems, searchText: "sin coincidencias");
+        Assert.Empty(noResults.Items);
+        Assert.False(noResults.IsEmpty);
+        Assert.True(noResults.HasNoResults);
+    }
+
+    private static string Keys(LibraryQueryResult result) =>
+        string.Join(",", result.Items.Select(item => $"{item.Key.MediaType}:{item.Key.Id}"));
 
     [Theory]
     [InlineData(LibrarySortOrder.NewestFirst, "4,3,2,1")]

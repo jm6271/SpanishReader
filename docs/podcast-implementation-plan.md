@@ -117,6 +117,8 @@ Drive the service with controlled transcriber and translator results. Verify the
 
 ## 10. Add a typed Library list in Core
 
+**Verified and complete.** Accepted on December 15, 2026. [Stage 10 verification commands and results](podcast-stage-10-verification.md)
+
 Add the Core Library projection with a media type and ID, and extend the query to work on both story and podcast summaries. Include the media filter, title search for podcasts, date ordering across types, and CEFR behavior from the spec. Keep the existing story collection bindings and commands working until step 12 adopts the mixed list. [Library view model](../SpanishReader.Core/ViewModels/MainPageViewModel.cs) · [Existing Library query tests](../SpanishReader.Core.Tests/LibraryQueryTests.cs)
 
 **Verify before review**
