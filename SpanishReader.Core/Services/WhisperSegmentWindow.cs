@@ -39,7 +39,7 @@ internal static partial class WhisperSegmentWindow
         if (end <= start || end <= ownedStart || start >= ownedEnd)
             return null;
         if (start >= ownedStart && end <= ownedEnd)
-            return new TranscriptionSegment(TimeSpan.FromTicks(start), TimeSpan.FromTicks(end), segment.Text);
+            return CreateSegment(segment, window, start, end, 0, segment.Text.Length);
 
         // A seam can fall in the middle of a segment or a BPE token sequence.
         // Assign whole words by their midpoint so shared audio has one owner.
@@ -47,7 +47,7 @@ internal static partial class WhisperSegmentWindow
         int first = 0;
         while (first < words.Count && words[first].Midpoint < ownedStart)
             first++;
-        return ClipWords(segment.Text, words, first, window);
+        return ClipWords(segment, words, first, window);
     }
 
     public static TranscriptionSegment AppendCommitted(TranscriptionSegment? previous, TranscriptionSegment segment)
@@ -65,7 +65,7 @@ internal static partial class WhisperSegmentWindow
         if (words.Count > AnchorWords)
             text = text[words[words.Count - AnchorWords].Index..];
         // Keep the timing of the last emitted segment for the anchor check.
-        return segment with { Text = text };
+        return new TranscriptionSegment(segment.Start, segment.End, text);
     }
 
     public static IEnumerable<TranscriptionSegment> Reconcile(IReadOnlyList<SegmentData> segments,
@@ -183,11 +183,20 @@ internal static partial class WhisperSegmentWindow
         {
             var words = timed[index];
             int first = index == firstSegment ? firstWord : 0;
-            if (ClipWords(segments[index].Text, words, first, window) is { } clipped)
+            if (ClipWords(segments[index], words, first, window) is { } clipped)
             {
                 if (recoveredPrefix.Length != 0)
                 {
-                    clipped = clipped with { Start = window.OwnedStart, Text = JoinText(recoveredPrefix, clipped.Text) };
+                    string text = JoinText(recoveredPrefix, clipped.Text);
+                    int shift = text.Length - clipped.Text.Length;
+                    clipped = clipped with
+                    {
+                        Start = window.OwnedStart,
+                        Text = text,
+                        // The recovered prefix has only seam timing. Keep the anchors
+                        // of the following text at their new character positions.
+                        TextTimings = clipped.TextTimings.Select(timing => timing with { Offset = timing.Offset + shift }).ToArray()
+                    };
                     recoveredPrefix = "";
                     recoveredDuration = 0;
                 }
@@ -274,7 +283,7 @@ internal static partial class WhisperSegmentWindow
             ? first + second
             : first + " " + second;
 
-    private static TranscriptionSegment? ClipWords(string text, List<TimedWord> words, int first, WhisperAudioWindow window)
+    private static TranscriptionSegment? ClipWords(SegmentData segment, List<TimedWord> words, int first, WhisperAudioWindow window)
     {
         int end = first;
         long lastTime = window.OwnedStart.Ticks;
@@ -287,8 +296,33 @@ internal static partial class WhisperSegmentWindow
             return null;
 
         var last = words[end - 1].Text;
-        return new TranscriptionSegment(TimeSpan.FromTicks(Math.Max(window.OwnedStart.Ticks, words[first].Start)),
-            TimeSpan.FromTicks(Math.Min(window.OwnedEnd.Ticks, lastTime)), text[words[first].Text.Index..(last.Index + last.Length)]);
+        return CreateSegment(segment, window, Math.Max(window.OwnedStart.Ticks, words[first].Start),
+            Math.Min(window.OwnedEnd.Ticks, lastTime), words[first].Text.Index, last.Index + last.Length);
+    }
+
+    private static TranscriptionSegment CreateSegment(SegmentData segment, WhisperAudioWindow window, long start, long end,
+        int textStart, int textEnd)
+    {
+        var (originalStart, originalEnd) = SegmentTimes(segment, window);
+        var timings = new List<TranscriptionTextTiming>();
+        foreach (var token in GetTokenTimings(segment, window.Start.Ticks, originalStart, originalEnd))
+        {
+            int left = Math.Max(textStart, token.Offset);
+            int right = Math.Min(textEnd, token.Offset + token.Length);
+            if (right <= left)
+                continue;
+
+            // Keep both the text range and its timing inside the part this window owns.
+            long tokenStart = Math.Max(start, Interpolate(token.Start.Ticks, token.End.Ticks, left - token.Offset, token.Length));
+            long tokenEnd = Math.Min(end, Interpolate(token.Start.Ticks, token.End.Ticks, right - token.Offset, token.Length));
+            if (tokenEnd > tokenStart)
+                timings.Add(new(left - textStart, right - left, TimeSpan.FromTicks(tokenStart), TimeSpan.FromTicks(tokenEnd)));
+        }
+
+        return new TranscriptionSegment(TimeSpan.FromTicks(start), TimeSpan.FromTicks(end), segment.Text[textStart..textEnd])
+        {
+            TextTimings = timings
+        };
     }
 
     private static (long Start, long End) SegmentTimes(SegmentData segment, WhisperAudioWindow window)
@@ -306,11 +340,11 @@ internal static partial class WhisperSegmentWindow
         if (end <= start)
             return result;
 
-        var tokenTimes = GetTokenTimes(segment, window.Start.Ticks, start, end);
+        var tokenTimings = GetTokenTimings(segment, window.Start.Ticks, start, end);
         long previousMidpoint = start;
         foreach (Match word in Words().Matches(segment.Text))
         {
-            var times = WordTimes(word, tokenTimes, start, end, segment.Text.Length);
+            var times = WordTimes(word, tokenTimings, start, end, segment.Text.Length);
             previousMidpoint = Math.Max(previousMidpoint, times.Start + (times.End - times.Start) / 2);
             result.Add(new TimedWord(word, times.Start, times.End, previousMidpoint));
         }
@@ -334,32 +368,30 @@ internal static partial class WhisperSegmentWindow
         return text;
     }
 
-    private static (long Start, long End) WordTimes(Match word, (long Start, long End)[]? tokenTimes,
+    private static (long Start, long End) WordTimes(Match word, IReadOnlyList<TranscriptionTextTiming> tokenTimings,
         long start, long end, int textLength)
     {
-        if (tokenTimes is not null)
+        long tokenStart = end;
+        long tokenEnd = start;
+        foreach (var token in tokenTimings)
         {
-            long tokenStart = end;
-            long tokenEnd = start;
-            foreach (var time in tokenTimes.AsSpan(word.Index, word.Length))
-            {
-                if (time.End > time.Start)
-                {
-                    tokenStart = Math.Min(tokenStart, time.Start);
-                    tokenEnd = Math.Max(tokenEnd, time.End);
-                }
-            }
-            if (tokenEnd > tokenStart)
-                return (tokenStart, tokenEnd);
+            if (token.Offset >= word.Index + word.Length)
+                break;
+            if (token.Offset + token.Length <= word.Index)
+                continue;
+            tokenStart = Math.Min(tokenStart, token.Start.Ticks);
+            tokenEnd = Math.Max(tokenEnd, token.End.Ticks);
         }
+        if (tokenEnd > tokenStart)
+            return (tokenStart, tokenEnd);
 
         return (Interpolate(start, end, word.Index, textLength),
             Interpolate(start, end, word.Index + word.Length, textLength));
     }
 
-    private static (long Start, long End)[]? GetTokenTimes(SegmentData segment, long origin, long start, long end)
+    private static IReadOnlyList<TranscriptionTextTiming> GetTokenTimings(SegmentData segment, long origin, long start, long end)
     {
-        var times = new (long Start, long End)[segment.Text.Length];
+        var timings = new List<TranscriptionTextTiming>();
         int offset = 0;
         foreach (var token in segment.Tokens)
         {
@@ -370,14 +402,15 @@ internal static partial class WhisperSegmentWindow
 
             if (token.Start >= 0 && token.End > token.Start && token.End <= (end - origin) / TokenTicks + 1)
             {
-                var range = (Math.Clamp(origin + token.Start * TokenTicks, start, end),
-                    Math.Clamp(origin + token.End * TokenTicks, start, end));
-                times.AsSpan(offset, text.Length).Fill(range);
+                long tokenStart = Math.Clamp(token.Start * TokenTicks, start - origin, end - origin) + origin;
+                long tokenEnd = Math.Clamp(token.End * TokenTicks, start - origin, end - origin) + origin;
+                if (tokenEnd > tokenStart)
+                    timings.Add(new(offset, text.Length, TimeSpan.FromTicks(tokenStart), TimeSpan.FromTicks(tokenEnd)));
             }
             offset += text.Length;
         }
         // Token text can fail to reconstruct a multi-byte word. Use segment timing in that case.
-        return offset == segment.Text.Length ? times : null;
+        return offset == segment.Text.Length ? timings : [];
     }
 
     private static long Interpolate(long start, long end, int offset, int length) =>

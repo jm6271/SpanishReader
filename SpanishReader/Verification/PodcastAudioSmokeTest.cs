@@ -12,9 +12,10 @@ internal static class PodcastAudioSmokeTest
     public static async Task<int> RunAsync(string[] args, IPodcastAudioDecoder decoder, ISpanishTranscriptionService transcription)
     {
         Console.OutputEncoding = Encoding.UTF8;
-        if (args.Length is < 1 or > 2)
+        bool sentences = args is [_, not "--cancel", "--sentences"];
+        if (args.Length is < 1 || (args.Length > 2 && !sentences))
         {
-            Console.Error.WriteLine("Usage: SpanishReader.exe --verify-podcast-audio <audio> [<model.bin> | --cancel]");
+            Console.Error.WriteLine("Usage: SpanishReader.exe --verify-podcast-audio <audio> [<model.bin> [--sentences] | --cancel]");
             return 2;
         }
 
@@ -44,15 +45,25 @@ internal static class PodcastAudioSmokeTest
                     else
                     {
                         int segments = 0;
+                        var transcript = sentences ? new List<TranscriptionSegment>() : null;
                         await foreach (var segment in transcription.TranscribeAsync(args[1], audio))
                         {
                             if (string.IsNullOrWhiteSpace(segment.Text))
                                 continue;
                             Console.WriteLine($"{segment.Start:c} --> {segment.End:c}  {segment.Text.Trim()}");
                             segments++;
+                            transcript?.Add(segment);
                         }
                         if (segments == 0)
                             throw new InvalidDataException("Whisper returned no usable transcription segments.");
+
+                        if (transcript is not null)
+                        {
+                            var timed = PodcastSentenceTiming.Create(transcript, report.Duration);
+                            Console.WriteLine($"Timed sentences = {timed.Count}, token timings = {transcript.Sum(segment => segment.TextTimings.Count)}");
+                            foreach (var sentence in timed)
+                                Console.WriteLine($"{sentence.Start:c} --> {sentence.End:c}  {sentence.Text}");
+                        }
                     }
                 }
                 catch (OperationCanceledException) when (cancel && cancellation.IsCancellationRequested)
@@ -74,7 +85,7 @@ internal static class PodcastAudioSmokeTest
 
             using var process = Process.GetCurrentProcess();
             Console.WriteLine($"Windows = {report.Windows}, samples = {report.Samples}, largest window = {report.MaxSamples}");
-            Console.WriteLine($"Decoded duration = {TimeSpan.FromTicks(report.Samples * PodcastAudioWindow.TicksPerSample):c}");
+            Console.WriteLine($"Decoded duration = {report.Duration:c}");
             Console.WriteLine($"Normalized temporary bytes = 0, peak working set = {process.PeakWorkingSet64 / 1048576d:F1} MiB");
             return 0;
         }
@@ -111,5 +122,6 @@ internal static class PodcastAudioSmokeTest
         public int Windows { get; set; }
         public long Samples { get; set; }
         public int MaxSamples { get; set; }
+        public TimeSpan Duration => TimeSpan.FromTicks(Samples * PodcastAudioWindow.TicksPerSample);
     }
 }

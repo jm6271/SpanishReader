@@ -11,7 +11,7 @@ public interface ISpanishTranscriptionService
     IAsyncEnumerable<TranscriptionSegment> TranscribeAsync(string modelPath, Stream normalizedWave,
         CancellationToken cancellationToken = default);
 
-    /// <summary>Transcribes normalized audio windows and reports timestamps relative to the episode.</summary>
+    /// <summary>Transcribes normalized audio windows in speech order with episode-relative segment and available token timing.</summary>
     /// <param name="modelPath">Path to a multilingual Whisper model file.</param>
     /// <param name="audio">Audio windows in ascending sample order. Forward gaps are allowed.</param>
     /// <param name="cancellationToken">Cancels enumeration and requests cancellation of native processing.</param>

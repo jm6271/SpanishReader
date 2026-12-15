@@ -93,11 +93,15 @@ Decode all three encodings of the short sample, check the duration and sample ti
 
 ## 8. Derive timed Spanish sentences from Whisper output
 
+**Verified and complete.** Accepted on December 15, 2026. [Verification results](podcast-stage-8-verification.md#results) · [Review regression checks](podcast-stage-8-verification.md#review-regression-checks)
+
 Map the Whisper result to ordered Spanish sentences. Reuse the Spanish splitter with a text-to-timing mapping. Use available token timing where it works and a deterministic fallback when only segment timing is available. Carry positions across decode or inference windows so time remains relative to the original episode. [Spanish sentence splitter](../SpanishReader.Core/Services/SpanishSentenceSplitter.cs)
 
 **Verify before review**
 
 Use fixed inputs for two sentences in one segment, one sentence across segments, missing token timing, a boundary between inference windows, and a silent gap. Check that the Spanish text stays complete and the timings are ordered and bounded by the episode duration. Assert which sentence interval contains sample timestamps, including positions on either side of a seek and a point in the gap. Spot-check timestamps against the short real clip.
+
+[Stage 8 verification commands and results](podcast-stage-8-verification.md)
 
 ## 9. Assemble the podcast import service in Core
 
