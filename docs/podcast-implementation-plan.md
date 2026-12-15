@@ -105,11 +105,15 @@ Use fixed inputs for two sentences in one segment, one sentence across segments,
 
 ## 9. Assemble the podcast import service in Core
 
+**Verified and complete.** Accepted on December 15, 2026. [Verification results](podcast-stage-9-verification.md#results)
+
 Connect readiness checks, staged audio, decoding, the selected transcription model, timed sentences, translation, and storage. Translate sentences in order using `ITranslationService`. Expose progress by stage and cancellation until the save begins. Retain the selected model for the job and report a completed save separately from Library navigation. [Translation contract and cancellation behavior](../SpanishReader.Core/Abstractions/ITranslationService.cs) · [Existing story import flow](../SpanishReader.Core/ViewModels/ImportPageViewModel.cs)
 
 **Verify before review**
 
 Drive the service with controlled transcriber and translator results. Verify the saved sentence pairs, stage order, and a single successful commit. Cancel during transcription and during an in-flight translation, then retry. Simulate a missing model, empty transcript, failed translation, and failed save. Verify cleanup, useful failure information, and absence of partial Library records in each case.
+
+[Stage 9 verification commands and results](podcast-stage-9-verification.md)
 
 ## 10. Add a typed Library list in Core
 
