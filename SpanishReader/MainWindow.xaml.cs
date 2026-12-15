@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using SpanishReader.Core.Abstractions;
 using SpanishReader.Core.Models;
 using SpanishReader.Core.Services;
 using SpanishReader.Core.ViewModels;
@@ -64,6 +65,8 @@ namespace SpanishReader
             navigationService.Register<ImportPageViewModel, ImportPage>();
             navigationService.Register<EditStoryPageViewModel, EditStoryPage>();
             navigationService.Register<ReadingPageViewModel, ReadingPage>();
+            navigationService.Register<PodcastViewerViewModel, PodcastViewerPage>();
+            Closed += (_, _) => (RootFrame.Content as INavigationAware)?.OnNavigatedFrom();
 
             navigationService.Navigate<MainPageViewModel>();
         }

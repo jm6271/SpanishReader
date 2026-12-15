@@ -1,0 +1,90 @@
+<Page
+    x:Class="SpanishReader.Views.PodcastViewerPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:SpanishReader.Views">
+    <Page.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="ms-appx:///Themes/ReaderTheme.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Page.Resources>
+
+    <Grid Background="{ThemeResource ReaderCanvasBrush}">
+        <!-- The shell sets the column width independently of the current subtitle or error. -->
+        <Grid MaxWidth="780" Margin="28,0">
+            <ScrollViewer HorizontalContentAlignment="Stretch"
+                          HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Padding="0,16,0,32" Spacing="16">
+                    <Button Command="{x:Bind ViewModel.BackCommand}" Style="{StaticResource SubtleButtonStyle}"
+                            AutomationProperties.AutomationId="PodcastBack" AutomationProperties.Name="Back to library">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <FontIcon Glyph="&#xE72B;" FontSize="12" />
+                            <TextBlock Text="Library" />
+                        </StackPanel>
+                    </Button>
+                    <TextBlock Text="{x:Bind ViewModel.Title, Mode=OneWay}" TextWrapping="Wrap"
+                               Style="{StaticResource TitleTextBlockStyle}"
+                               AutomationProperties.AutomationId="PodcastTitle" AutomationProperties.HeadingLevel="Level1" />
+                    <ProgressRing IsActive="{x:Bind ViewModel.IsLoading, Mode=OneWay}"
+                                  Visibility="{x:Bind local:UiHelpers.When(ViewModel.IsLoading), Mode=OneWay}"
+                                  Width="24" Height="24" HorizontalAlignment="Left"
+                                  AutomationProperties.Name="Opening podcast audio" />
+                    <InfoBar Severity="Error" IsClosable="False"
+                             IsOpen="{x:Bind local:UiHelpers.HasText(ViewModel.Error), Mode=OneWay}"
+                             Message="{x:Bind ViewModel.Error, Mode=OneWay}"
+                             AutomationProperties.AutomationId="PodcastError" />
+
+                    <StackPanel Spacing="20" Visibility="{x:Bind local:UiHelpers.When(ViewModel.CanPlay), Mode=OneWay}">
+                        <Grid ColumnSpacing="16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Button Click="OnPlayPause" VerticalAlignment="Center" MinWidth="86"
+                                    Content="{x:Bind ViewModel.PlayLabel, Mode=OneWay}"
+                                    AutomationProperties.AutomationId="PodcastPlayPause" />
+                            <Grid Grid.Column="1">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <Slider x:Name="SeekSlider" ValueChanged="OnSeekChanged" IsThumbToolTipEnabled="False"
+                                        SmallChange="1" LargeChange="10" StepFrequency="0.1"
+                                        IsEnabled="{x:Bind ViewModel.CanSeek, Mode=OneWay}"
+                                        AutomationProperties.AutomationId="PodcastSeek"
+                                        AutomationProperties.Name="Playback position in seconds" />
+                                <Grid Grid.Row="1">
+                                    <TextBlock x:Name="ElapsedText" HorizontalAlignment="Left"
+                                               AutomationProperties.AutomationId="PodcastElapsed" />
+                                    <TextBlock x:Name="DurationText" HorizontalAlignment="Right"
+                                               AutomationProperties.AutomationId="PodcastDuration" />
+                                </Grid>
+                            </Grid>
+                        </Grid>
+
+                        <StackPanel MinHeight="132" Padding="24" Spacing="12" CornerRadius="12"
+                                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                            <Button Click="OnSubtitleSelected" Style="{StaticResource SubtleButtonStyle}" Language="es"
+                                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="8,6"
+                                    Visibility="{x:Bind local:UiHelpers.WhenHasText(ViewModel.SpanishText), Mode=OneWay}"
+                                    AutomationProperties.AutomationId="PodcastSubtitle"
+                                    AutomationProperties.Name="{x:Bind ViewModel.SpanishText, Mode=OneWay}"
+                                    AutomationProperties.HelpText="Pause and show the English translation"
+                                    ToolTipService.ToolTip="Show English translation">
+                                <TextBlock Text="{x:Bind ViewModel.SpanishText, Mode=OneWay}" TextWrapping="Wrap"
+                                           FontSize="24" />
+                            </Button>
+                            <TextBlock Text="{x:Bind ViewModel.EnglishText, Mode=OneWay}" TextWrapping="Wrap"
+                                       Visibility="{x:Bind local:UiHelpers.WhenHasText(ViewModel.EnglishText), Mode=OneWay}"
+                                       Margin="8,0" FontSize="19" AutomationProperties.LiveSetting="Polite"
+                                       AutomationProperties.AutomationId="PodcastTranslation" />
+                        </StackPanel>
+                    </StackPanel>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+    </Grid>
+</Page>

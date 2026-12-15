@@ -27,6 +27,10 @@ public class NavigationService : INavigationService
         }
 
         var page = ((App)Application.Current).Services.GetRequiredService(pageType);
+        if (_frame.Content is INavigationAware previousPage)
+        {
+            previousPage.OnNavigatedFrom();
+        }
         if (page is INavigationAware navigationAwarePage)
         {
             navigationAwarePage.OnNavigatedTo(parameter);

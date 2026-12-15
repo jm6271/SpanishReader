@@ -104,6 +104,9 @@ namespace SpanishReader
                 sp.GetRequiredService<KokoroReadAloudService>(), sp.GetRequiredService<ReadAloudPreferenceStore>()));
             services.AddSingleton<ReadingPage>();
             services.AddSingleton<ReadingPageViewModel>();
+            services.AddSingleton<IPodcastPlayback, PodcastPlayback>();
+            services.AddSingleton<PodcastViewerViewModel>();
+            services.AddSingleton<PodcastViewerPage>();
 
             services.AddSingleton<NavigationService>();
             services.AddSingleton<INavigationService>(sp => sp.GetRequiredService<NavigationService>());
@@ -138,6 +141,13 @@ namespace SpanishReader
                 return;
             }
 #endif
+#if ENABLE_PODCAST_VIEWER_VERIFICATION
+            var viewerCommandLine = Environment.GetCommandLineArgs();
+            bool verifyViewer = viewerCommandLine.Length > 1 && viewerCommandLine[1] == "--verify-podcast-viewer";
+            if (verifyViewer && (viewerCommandLine.Length != 3 ||
+                string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("SPANISHREADER_PODCAST_TEST_PROFILE"))))
+                throw new ArgumentException("Specify a fixture directory and set SPANISHREADER_PODCAST_TEST_PROFILE.");
+#endif
             DispatcherQueue = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
             // Resolve eagerly so the app has one LLM service throughout its lifetime.
             var downloader = Services.GetRequiredService<ModelDownloadService>();
@@ -148,6 +158,10 @@ namespace SpanishReader
             WindowPlacementService.Restore(Window, Services.GetRequiredService<WindowPlacementStore>());
             Window.AppWindow.Closing += OnWindowClosing;
             Window.Closed += OnWindowClosed;
+#if ENABLE_PODCAST_VIEWER_VERIFICATION
+            if (verifyViewer)
+                Verification.PodcastViewerVerification.Open(Window, Services, viewerCommandLine[2]);
+#endif
             Window.Activate();
 
             var podcastAudio = Services.GetRequiredService<PodcastAudioStorage>();

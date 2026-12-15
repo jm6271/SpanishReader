@@ -127,6 +127,8 @@ Use a mixed collection including a story and podcast with the same numeric ID. E
 
 ## 11. Build the podcast viewer
 
+**Verified and complete.** [Stage 11 verification commands and results](podcast-stage-11-verification.md#results)
+
 Add the dedicated WinUI page, playback adapter, and Core subtitle state. Play the saved audio and resolve the subtitle from the current playback position. On activation, pause and reveal the English text for the selected sentence. Release playback resources on navigation away. Register the page and view model with the existing navigation and dependency setup. [Navigation service](../SpanishReader/Services/NavigationService.cs) · [App service registration](../SpanishReader/App.xaml.cs)
 
 **Verify before review**

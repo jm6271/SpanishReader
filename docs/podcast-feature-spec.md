@@ -52,7 +52,7 @@ Transcription and translation work offline after the chosen model has been downl
 ### Viewer
 
 - Show the episode title, play and pause controls, elapsed time, duration, a seek control, and the current Spanish subtitle. Use the player’s position to update subtitles during playback and immediately after seeking. Clear the subtitle in gaps between spoken sentences.
-- Selecting a subtitle with the mouse or keyboard pauses playback at its current position and reveals that sentence’s English translation. The Spanish text remains visible. Pressing **Play** resumes from the paused position. Seeking or resuming clears the revealed translation.
+- Selecting a subtitle with the mouse or keyboard reveals that sentence’s English translation and keeps the Spanish text visible. During playback, selection pauses and rewinds by up to three seconds, stopping at the start of the sentence if it is closer. Pressing **Play** resumes from the new position. Seeking or resuming clears the revealed translation.
 - Leaving the viewer stops playback and releases the audio file. Opening another episode starts with its own audio and subtitle state. If the stored audio is missing or unreadable, show a playback error and leave the Library usable.
 
 ## Data and application boundaries
@@ -84,6 +84,6 @@ The podcast release requires Windows 11 for the entire app. Set the minimum to t
 | Cancel during transcription or translation, or trigger a processing error | The app stays on Import with the form values intact. The Library has no incomplete item. The same file can be retried. |
 | Move the original file and restart SpanishReader | The app copy still plays. Its subtitles and English translations work even with the transcription model removed. |
 | Play across multiple sentences and a silent gap | Spanish subtitles follow the spoken sentences and clear during the gap. Seeking changes the subtitle to match the new position. |
-| Select a subtitle and then press Play | Audio pauses and the translation matches the selected sentence. Play resumes from the paused position. |
+| Select a subtitle and then press Play | Audio pauses and rewinds by up to three seconds within the selected sentence. The translation matches the selected sentence. Play resumes from the rewound position. |
 | Open, filter, sort, and delete items in a mixed Library | Cards show the right media tags. Search, filters, and navigation work for both types. Deleting a podcast removes its local data and audio copy. |
 | Open an existing story database after upgrading | Existing stories and English translations remain available. Story import, reader, and optional model settings still work. |
