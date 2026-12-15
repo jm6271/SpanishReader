@@ -60,6 +60,8 @@ namespace SpanishReader
             services.AddSingleton<IPodcastRepository>(sp => sp.GetRequiredService<SqliteStoryRepository>());
             services.AddSingleton(sp => new PodcastAudioStorage(Path.GetDirectoryName(AppDataPath.GetDatabasePath())!,
                 sp.GetRequiredService<IPodcastRepository>()));
+            services.AddSingleton<IPodcastAudioDecoder, MediaFoundationPodcastAudioDecoder>();
+            services.AddSingleton<ISpanishTranscriptionService, WhisperTranscriptionService>();
             services.AddSingleton<ITranslationService>(_ => new BergamotTranslationService(
                 Path.Combine(AppContext.BaseDirectory, "TranslationModels", "esen", "config.yml")));
             services.AddSingleton<MainPageViewModel>();
@@ -125,6 +127,13 @@ namespace SpanishReader
                 // Run before opening a window or resolving services that use app data.
                 Environment.Exit(Task.Run(() => Verification.WhisperSmokeTest.RunAsync(commandLine[2..]))
                     .GetAwaiter().GetResult());
+                return;
+            }
+            if (commandLine.Length > 1 && commandLine[1] == "--verify-podcast-audio")
+            {
+                Environment.Exit(Task.Run(() => Verification.PodcastAudioSmokeTest.RunAsync(commandLine[2..],
+                    Services.GetRequiredService<IPodcastAudioDecoder>(),
+                    Services.GetRequiredService<ISpanishTranscriptionService>())).GetAwaiter().GetResult());
                 return;
             }
 #endif

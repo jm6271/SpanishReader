@@ -81,11 +81,15 @@ Against temporary storage, move the source and reopen the saved episode. Simulat
 
 ## 7. Decode the supported audio formats
 
+**Verified and complete.** Accepted on December 14, 2026. [Verification results](podcast-stage-7-verification.md#initial-results) · [Review regression checks](podcast-stage-7-verification.md#review-regression-checks)
+
 Add the audio preparation adapter that reads the staged MP3, M4A, or WAV and supplies mono audio at the sample rate required by the pinned Whisper runtime. Use a Core abstraction if decoding needs Windows APIs. Preserve the episode time base and bound the decoded working set for a long file. Leave the staged original available for playback. [Windows Media Foundation formats](https://learn.microsoft.com/en-us/windows/win32/medfound/supported-media-formats-in-media-foundation)
 
 **Verify before review**
 
 Decode all three encodings of the short sample, check the duration and sample timeline, and run the Small model against the normalized result from each. Include stereo input, a different input sample rate, corrupt audio, and cancellation during preparation. Compare peak memory across decoding and Whisper input for files of different lengths, including one around an hour, to check that decoded buffers stay bounded as duration increases. Record temporary storage and check timing accuracy near the end.
+
+[Stage 7 verification commands and results](podcast-stage-7-verification.md)
 
 ## 8. Derive timed Spanish sentences from Whisper output
 

@@ -10,4 +10,12 @@ public interface ISpanishTranscriptionService
     /// <param name="cancellationToken">Cancels enumeration and requests cancellation of native processing.</param>
     IAsyncEnumerable<TranscriptionSegment> TranscribeAsync(string modelPath, Stream normalizedWave,
         CancellationToken cancellationToken = default);
+
+    /// <summary>Transcribes normalized audio windows and reports timestamps relative to the episode.</summary>
+    /// <param name="modelPath">Path to a multilingual Whisper model file.</param>
+    /// <param name="audio">Audio windows in ascending sample order. Forward gaps are allowed.</param>
+    /// <param name="cancellationToken">Cancels enumeration and requests cancellation of native processing.</param>
+    /// <exception cref="InvalidDataException">The audio contains overlapping, out-of-order, or invalid sample windows.</exception>
+    IAsyncEnumerable<TranscriptionSegment> TranscribeAsync(string modelPath, IAsyncEnumerable<PodcastAudioWindow> audio,
+        CancellationToken cancellationToken = default);
 }
