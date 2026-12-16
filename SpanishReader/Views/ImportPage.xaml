@@ -19,9 +19,31 @@
                 <VisualState x:Name="Wide" />
                 <VisualState x:Name="Narrow">
                     <VisualState.Setters>
+                        <!-- Keep Cancel within the footer when both actions cannot fit on one line. -->
+                        <Setter Target="PodcastActionButtons.Orientation" Value="Vertical" />
+                    </VisualState.Setters>
+                </VisualState>
+            </VisualStateGroup>
+            <VisualStateGroup>
+                <VisualState x:Name="RegularLayout" />
+                <VisualState x:Name="NarrowLayout">
+                    <VisualState.Setters>
                         <Setter Target="ImportShell.Margin" Value="16,8,16,16" />
                         <Setter Target="ImportPaper.Padding" Value="24,24,24,20" />
                         <Setter Target="ImportHeading.FontSize" Value="30" />
+                    </VisualState.Setters>
+                </VisualState>
+                <VisualState x:Name="ShortPodcast">
+                    <!-- Give the fixed feedback and footer room before sizing the scrolling form. -->
+                    <VisualState.Setters>
+                        <Setter Target="ImportShell.Margin" Value="16,8,16,12" />
+                        <Setter Target="ImportPaper.Padding" Value="24,10,24,8" />
+                        <Setter Target="ImportNavigation.Margin" Value="0,0,0,4" />
+                        <Setter Target="ImportHeader.Margin" Value="0,0,0,8" />
+                        <Setter Target="ImportHeading.Visibility" Value="Collapsed" />
+                        <Setter Target="ImportDivider.Visibility" Value="Collapsed" />
+                        <Setter Target="PodcastActions.Margin" Value="0,8,0,0" />
+                        <Setter Target="PodcastActions.Padding" Value="0,8,0,0" />
                     </VisualState.Setters>
                 </VisualState>
             </VisualStateGroup>
@@ -32,8 +54,9 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
-            <Grid Margin="0,0,0,12">
+            <Grid x:Name="ImportNavigation" Margin="0,0,0,12">
                 <Button Command="{x:Bind ViewModel.BackCommand}" Style="{StaticResource SubtleButtonStyle}"
+                        IsEnabled="{x:Bind Podcast.CanEdit, Mode=OneWay}"
                         Foreground="{ThemeResource ReaderMutedBrush}" Padding="12,8" Margin="-12,0,0,0"
                         HorizontalAlignment="Left" MinHeight="36"
                         AutomationProperties.AutomationId="BackToLibrary" AutomationProperties.Name="Back to library"
@@ -43,8 +66,6 @@
                         <TextBlock Text="Library" FontSize="13" />
                     </StackPanel>
                 </Button>
-                <TextBlock Text="GROW YOUR COLLECTION" Style="{StaticResource ReaderLabelStyle}"
-                           HorizontalAlignment="Right" VerticalAlignment="Center" />
             </Grid>
 
             <Border x:Name="ImportPaper" Grid.Row="1" Background="{ThemeResource ReaderPaperBrush}"
@@ -57,20 +78,50 @@
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
 
-                    <StackPanel Spacing="16" Margin="0,0,0,24">
+                    <StackPanel x:Name="ImportHeader" Spacing="16" Margin="0,0,0,24">
                         <TextBlock x:Name="ImportHeading" Text="Import story" Style="{StaticResource ReaderPageHeadingStyle}"
-                                   AutomationProperties.AutomationId="ImportHeading" />
-                        <Border Height="1" Width="48" Background="{ThemeResource ReaderAccentBrush}" HorizontalAlignment="Center" />
-                        <TextBlock Text="Add a Spanish story to your library. Fields marked * are required."
+                                   AutomationProperties.AutomationId="ImportHeading" AutomationProperties.HeadingLevel="Level1" />
+                        <Border x:Name="ImportDivider" Height="1" Width="48" Background="{ThemeResource ReaderAccentBrush}" HorizontalAlignment="Center" />
+                        <StackPanel Orientation="Horizontal" Spacing="20" HorizontalAlignment="Center"
+                                    AutomationProperties.Name="Import type">
+                            <RadioButton x:Name="StoryChoice" Content="Story" GroupName="ImportType" MinWidth="0"
+                                         Checked="OnImportTypeChanged"
+                                         IsEnabled="{x:Bind CanChangeType(ViewModel.CanEdit, Podcast.CanEdit), Mode=OneWay}"
+                                         AutomationProperties.AutomationId="ImportTypeStory" />
+                            <RadioButton x:Name="PodcastChoice" Content="Podcast" GroupName="ImportType" MinWidth="0"
+                                         Checked="OnImportTypeChanged"
+                                         IsEnabled="{x:Bind CanChangeType(ViewModel.CanEdit, Podcast.CanEdit), Mode=OneWay}"
+                                         AutomationProperties.AutomationId="ImportTypePodcast" />
+                        </StackPanel>
+                        <TextBlock x:Name="StoryInstructions" Text="Add a Spanish story to your library. Fields marked * are required."
                                    Foreground="{ThemeResource ReaderMutedBrush}" TextAlignment="Center" TextWrapping="Wrap" />
                     </StackPanel>
 
-                    <InfoBar Grid.Row="1" Margin="0,0,0,12" Severity="Error" IsClosable="False"
+                    <Border x:Name="StoryFeedback" Grid.Row="1">
+                        <InfoBar Margin="0,0,0,12" Severity="Error" IsClosable="False"
                              IsOpen="{x:Bind local:UiHelpers.HasText(ViewModel.ErrorMessage), Mode=OneWay}"
                              Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
                              AutomationProperties.AutomationId="ImportError" />
+                    </Border>
 
-                    <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                    <!-- Keep feedback and its Settings action visible when the form scrolls. -->
+                    <StackPanel x:Name="PodcastFeedback" Grid.Row="1" Visibility="Collapsed" Margin="0,0,0,12">
+                        <InfoBar Severity="Error" IsClosable="False"
+                                 IsOpen="{x:Bind local:UiHelpers.HasText(Podcast.ErrorMessage), Mode=OneWay}"
+                                 Message="{x:Bind Podcast.ErrorMessage, Mode=OneWay}"
+                                 AutomationProperties.AutomationId="PodcastImportError">
+                            <InfoBar.ActionButton>
+                                <Button Content="Open Settings" Command="{x:Bind Podcast.OpenSettingsCommand}"
+                                        Visibility="{x:Bind local:UiHelpers.When(Podcast.NeedsModel), Mode=OneWay}"
+                                        AutomationProperties.AutomationId="PodcastImportSettings" />
+                            </InfoBar.ActionButton>
+                        </InfoBar>
+                        <InfoBar Severity="Informational" IsClosable="False" Message="Import cancelled. You can try again."
+                                 IsOpen="{x:Bind Podcast.WasCancelled, Mode=OneWay}"
+                                 AutomationProperties.AutomationId="PodcastImportCancelled" />
+                    </StackPanel>
+
+                    <ScrollViewer x:Name="StoryForm" Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                                   AutomationProperties.AutomationId="ImportForm" AutomationProperties.Name="Story details"
                                   HorizontalContentAlignment="Stretch" IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}">
                         <StackPanel Spacing="20" Padding="0,0,16,12">
@@ -121,9 +172,30 @@
                         </StackPanel>
                     </ScrollViewer>
 
+                    <ScrollViewer x:Name="PodcastForm" Grid.Row="2" Visibility="Collapsed"
+                                  VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                  HorizontalContentAlignment="Stretch" AutomationProperties.Name="Podcast details">
+                        <StackPanel Spacing="20" Padding="0,0,16,12">
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="Audio file" />
+                                <Button Content="Choose audio file" Command="{x:Bind Podcast.ChooseAudioCommand}"
+                                        AutomationProperties.AutomationId="ChoosePodcastAudio" />
+                                <TextBlock Text="MP3, M4A, or WAV" Foreground="{ThemeResource ReaderMutedBrush}" />
+                                <TextBlock Text="{x:Bind Podcast.AudioFileName, Mode=OneWay}" TextWrapping="Wrap"
+                                           Visibility="{x:Bind local:UiHelpers.WhenHasText(Podcast.AudioFileName), Mode=OneWay}"
+                                           AutomationProperties.AutomationId="PodcastAudioFile" AutomationProperties.LiveSetting="Polite" />
+                            </StackPanel>
+                            <TextBox Header="Title" Style="{StaticResource ReaderFormTextBoxStyle}" Language="es-MX"
+                                     Text="{x:Bind Podcast.Title, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                     IsEnabled="{x:Bind Podcast.CanEdit, Mode=OneWay}"
+                                     AutomationProperties.AutomationId="PodcastTitle" />
+                        </StackPanel>
+                    </ScrollViewer>
+
                     <!-- Keep the action outside the scrolling form so it stays reachable
                          while the story editor and field errors grow. -->
-                    <Border Grid.Row="3" BorderBrush="{ThemeResource ReaderRuleBrush}" BorderThickness="0,1,0,0" Margin="0,16,0,0" Padding="0,16,0,0">
+                    <Border x:Name="StoryActions" Grid.Row="3" BorderBrush="{ThemeResource ReaderRuleBrush}"
+                            BorderThickness="0,1,0,0" Margin="0,16,0,0" Padding="0,16,0,0">
                         <StackPanel Spacing="12">
                             <ProgressBar IsIndeterminate="True"
                                          Foreground="{ThemeResource ReaderAccentBrush}"
@@ -140,6 +212,40 @@
                                     </ResourceDictionary>
                                 </Button.Resources>
                             </Button>
+                        </StackPanel>
+                    </Border>
+                    <Border x:Name="PodcastActions" Grid.Row="3" Visibility="Collapsed"
+                            BorderBrush="{ThemeResource ReaderRuleBrush}" BorderThickness="0,1,0,0" Margin="0,16,0,0" Padding="0,16,0,0">
+                        <StackPanel Spacing="12">
+                            <StackPanel Spacing="6" Visibility="{x:Bind local:UiHelpers.When(Podcast.IsImporting), Mode=OneWay}">
+                                <TextBlock Text="{x:Bind Podcast.ProgressText, Mode=OneWay}" TextWrapping="Wrap"
+                                           AutomationProperties.AutomationId="PodcastImportStatus" AutomationProperties.LiveSetting="Polite" />
+                                <InfoBar Severity="Informational" IsClosable="False"
+                                         IsOpen="{x:Bind local:UiHelpers.HasText(Podcast.TranscriptionNotice), Mode=OneWay}"
+                                         Message="{x:Bind Podcast.TranscriptionNotice, Mode=OneWay}"
+                                         AutomationProperties.AutomationId="PodcastTranscriptionNotice" />
+                                <ProgressBar IsIndeterminate="{x:Bind Podcast.IsProgressIndeterminate, Mode=OneWay}"
+                                             Value="{x:Bind Podcast.ProgressPercent, Mode=OneWay}" Maximum="100"
+                                             Foreground="{ThemeResource ReaderAccentBrush}"
+                                             AutomationProperties.AutomationId="PodcastImportProgress" AutomationProperties.Name="Podcast import progress" />
+                            </StackPanel>
+                            <StackPanel x:Name="PodcastActionButtons" Orientation="Horizontal" Spacing="12">
+                                <Button Content="Import podcast" Style="{StaticResource ReaderActionButtonStyle}"
+                                        HorizontalAlignment="Left"
+                                        Command="{x:Bind Podcast.ImportCommand}" AutomationProperties.AutomationId="SavePodcast">
+                                    <Button.Resources>
+                                        <ResourceDictionary>
+                                            <ResourceDictionary.MergedDictionaries>
+                                                <ResourceDictionary Source="ms-appx:///Themes/ReaderActionButtonTheme.xaml" />
+                                            </ResourceDictionary.MergedDictionaries>
+                                        </ResourceDictionary>
+                                    </Button.Resources>
+                                </Button>
+                                <Button Content="Cancel" Command="{x:Bind Podcast.CancelImportCommand}"
+                                        HorizontalAlignment="Left"
+                                        Visibility="{x:Bind local:UiHelpers.When(Podcast.IsImporting), Mode=OneWay}"
+                                        AutomationProperties.AutomationId="CancelPodcastImport" />
+                            </StackPanel>
                         </StackPanel>
                     </Border>
                 </Grid>

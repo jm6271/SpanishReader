@@ -6,7 +6,7 @@ namespace SpanishReader.Core.Services;
 
 /// <summary>Downloads a model without exposing an incomplete file.</summary>
 public sealed class ModelDownloadService(HttpClient client, string modelPath, string? expectedSha256 = null,
-    TimeProvider? timeProvider = null, string downloadUrl = ModelDownloadService.Url)
+    TimeProvider? timeProvider = null, string downloadUrl = ModelDownloadService.Url, long? expectedSizeBytes = null)
 {
     public const string FileName = "Qwen3-1.7B-Q8_0.gguf";
     public const string Url = "https://huggingface.co/Qwen/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q8_0.gguf";
@@ -26,6 +26,22 @@ public sealed class ModelDownloadService(HttpClient client, string modelPath, st
             if (IsInstalled) return;
             Directory.CreateDirectory(Path.GetDirectoryName(ModelPath)!);
             long offset = File.Exists(PartialPath) ? new FileInfo(PartialPath).Length : 0;
+            // Cancellation during verification can leave a complete partial file. A
+            // Range request starting at its end would be rejected by the server.
+            if (offset > 0 && expectedSizeBytes is long expectedSize && offset >= expectedSize)
+            {
+                if (offset == expectedSize && await HasExpectedHashAsync(cancellationToken).ConfigureAwait(false))
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    File.Move(PartialPath, ModelPath);
+                    progress?.Report((offset, offset));
+                    return;
+                }
+
+                File.Delete(PartialPath);
+                offset = 0;
+            }
+
             using var request = new HttpRequestMessage(HttpMethod.Get, downloadUrl);
             if (offset > 0) request.Headers.Range = new RangeHeaderValue(offset, null);
             using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
@@ -64,17 +80,22 @@ public sealed class ModelDownloadService(HttpClient client, string modelPath, st
                 if (total is long expected && received != expected)
                     throw new IOException("The model download ended before all bytes arrived.");
             }
-            byte[] hash;
-            await using (var file = File.OpenRead(PartialPath))
-                hash = await SHA256.HashDataAsync(file, cancellationToken).ConfigureAwait(false);
-            if (!Convert.ToHexStringLower(hash).Equals(expectedSha256 ?? ExpectedSha256, StringComparison.OrdinalIgnoreCase))
+            if (!await HasExpectedHashAsync(cancellationToken).ConfigureAwait(false))
             {
                 File.Delete(PartialPath);
                 throw new InvalidDataException("The downloaded model failed its integrity check. Retry the download.");
             }
+            cancellationToken.ThrowIfCancellationRequested();
             File.Move(PartialPath, ModelPath);
         }
         finally { _gate.Release(); }
+    }
+
+    private async Task<bool> HasExpectedHashAsync(CancellationToken cancellationToken)
+    {
+        await using var file = File.OpenRead(PartialPath);
+        byte[] hash = await SHA256.HashDataAsync(file, cancellationToken).ConfigureAwait(false);
+        return Convert.ToHexStringLower(hash).Equals(expectedSha256 ?? ExpectedSha256, StringComparison.OrdinalIgnoreCase);
     }
 
     public async Task DeleteAsync(CancellationToken cancellationToken = default)

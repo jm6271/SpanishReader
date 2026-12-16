@@ -9,6 +9,10 @@ internal static class AppDataPath
 {
     public static string GetDatabasePath()
     {
+#if ENABLE_PODCAST_VIEWER_VERIFICATION
+        if (Environment.GetEnvironmentVariable("SPANISHREADER_PODCAST_TEST_PROFILE") is { Length: > 0 } profile)
+            return Path.Combine(Path.GetFullPath(profile), "SpanishReader.db");
+#endif
         // Querying the required buffer length detects identity without exceptions or
         // relying on a build configuration that may differ from the actual launch.
         uint length = 0;

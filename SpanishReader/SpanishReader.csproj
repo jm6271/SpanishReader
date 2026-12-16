@@ -4,7 +4,7 @@
     <TargetFramework>net11.0-windows10.0.26100.0</TargetFramework>
     <!-- Use Windows SDK projections with trim annotations for CsWinRT. -->
     <WindowsSdkPackageVersion>10.0.26100.87</WindowsSdkPackageVersion>
-    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+    <TargetPlatformMinVersion>10.0.26100.0</TargetPlatformMinVersion>
     <RootNamespace>SpanishReader</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <!-- Task Manager's process rows use the executable's embedded icon. -->
@@ -29,6 +29,19 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <CsWinRTAotWarningLevel>2</CsWinRTAotWarningLevel>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(EnableWhisperSmokeTest)' == 'true'">
+    <DefineConstants>$(DefineConstants);ENABLE_WHISPER_SMOKE_TEST</DefineConstants>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(EnablePodcastViewerVerification)' == 'true'">
+    <DefineConstants>$(DefineConstants);ENABLE_PODCAST_VIEWER_VERIFICATION</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(EnableWhisperSmokeTest)' != 'true'">
+    <Compile Remove="Verification\WhisperSmokeTest.cs" />
+    <Compile Remove="Verification\PodcastAudioSmokeTest.cs" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(EnablePodcastViewerVerification)' != 'true'">
+    <Compile Remove="Verification\PodcastViewerVerification.cs" />
+  </ItemGroup>
   <ItemGroup>
     <None Remove="Views\ImportPage.xaml" />
   </ItemGroup>
@@ -77,6 +90,7 @@
     </PackageReference>
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.8.260317003" />
     <PackageReference Include="Microsoft.Windows.CsWinRT" Version="2.3.1" />
+    <PackageReference Include="Microsoft.Windows.CsWin32" Version="0.3.106" PrivateAssets="all" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
   </ItemGroup>
   <ItemGroup>
@@ -113,8 +127,15 @@
       <_UnneededPublishedRuntime Include="$([System.IO.Directory]::GetDirectories('$(_PublishedRuntimesDirectory)'))" />
       <_UnneededPublishedRuntime Remove="@(_UnneededPublishedRuntime)"
                                  Condition="'%(_UnneededPublishedRuntime.Filename)' == '$(RuntimeIdentifier)'" />
+      <!-- Whisper probes this backend before the regular CPU runtime. -->
+      <_UnneededPublishedRuntime Remove="@(_UnneededPublishedRuntime)"
+                                 Condition="'$(RuntimeIdentifier)' == 'win-x64' and '%(_UnneededPublishedRuntime.Filename)' == 'vulkan'" />
+      <_UnneededVulkanRuntime Include="$([System.IO.Directory]::GetDirectories('$(_PublishedRuntimesDirectory)/vulkan'))"
+                              Condition="'$(RuntimeIdentifier)' == 'win-x64' and Exists('$(_PublishedRuntimesDirectory)/vulkan')" />
+      <_UnneededVulkanRuntime Remove="@(_UnneededVulkanRuntime)"
+                              Condition="'%(_UnneededVulkanRuntime.Filename)' == '$(RuntimeIdentifier)'" />
     </ItemGroup>
-    <RemoveDir Directories="@(_UnneededPublishedRuntime)" />
+    <RemoveDir Directories="@(_UnneededPublishedRuntime);@(_UnneededVulkanRuntime)" />
   </Target>
 	
 	<!-- Remove unused satellite resource languages -->

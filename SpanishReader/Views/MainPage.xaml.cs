@@ -1,3 +1,4 @@
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using SpanishReader.Core.Abstractions;
 using SpanishReader.Core.Models;
@@ -31,11 +32,19 @@ namespace SpanishReader.Views
             ViewModel.PrepareForDisplay(parameter);
         }
 
-        private void OnStoryClicked(object sender, ItemClickEventArgs e) =>
-            ViewModel.OpenStoryCommand.Execute(e.ClickedItem as Story);
+        private void OnItemClicked(object sender, ItemClickEventArgs e) =>
+            ViewModel.OpenItemCommand.Execute(e.ClickedItem as LibraryItem);
+
+        private void OnItemContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs e)
+        {
+            // Name the focusable row itself, including when the list reuses its container.
+            if (!e.InRecycleQueue && e.Item is LibraryItem item)
+                AutomationProperties.SetName(e.ItemContainer, $"{item.Title}, {item.MediaType}");
+        }
 
         public static bool IsSortSelected(LibrarySortOrder selected, string value) => selected.ToString() == value;
         public static bool IsLevelSelected(CEFR? selected, string value) => (selected?.ToString() ?? "All") == value;
+        public static bool IsMediaSelected(LibraryMediaFilter selected, string value) => selected.ToString() == value;
 
         private void OnSearchTextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
         {
@@ -55,7 +64,13 @@ namespace SpanishReader.Views
                 ViewModel.SelectedLevel = value == "All" ? null : Enum.Parse<CEFR>(value);
         }
 
-        public static string StoryActionsName(string title) => $"Actions for {title}";
+        private void OnMediaClicked(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)
+        {
+            if (sender is RadioMenuFlyoutItem { Tag: string value } && Enum.TryParse<LibraryMediaFilter>(value, out var filter))
+                ViewModel.SelectedMediaFilter = filter;
+        }
+
+        public static string ItemActionsName(string title) => $"Actions for {title}";
 
         private void OnEditStoryClicked(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)
         {
@@ -63,23 +78,26 @@ namespace SpanishReader.Views
                 ViewModel.EditStoryCommand.Execute(story);
         }
 
-        private async void OnDeleteStoryClicked(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)
+        private async void OnDeleteItemClicked(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)
         {
-            if (_dialogOpen || !ViewModel.CanUseLibrary || sender is not MenuFlyoutItem { Tag: Story story }) return;
+            if (_dialogOpen || !ViewModel.CanUseLibrary || sender is not MenuFlyoutItem { Tag: LibraryItem item }) return;
             _dialogOpen = true;
             try
             {
                 var dialog = new ContentDialog
                 {
                     XamlRoot = XamlRoot,
-                    Title = "Delete story?",
-                    Content = $"“{story.Title}” and all its translations will be permanently deleted from your library.",
+                    RequestedTheme = ActualTheme,
+                    Title = item.IsStory ? "Delete story?" : "Delete podcast?",
+                    Content = item.IsStory
+                        ? $"“{item.Title}” and all its translations will be permanently deleted from your library."
+                        : $"“{item.Title}”, its transcript and translations, and the library’s audio copy will be permanently deleted.",
                     PrimaryButtonText = "Delete",
                     CloseButtonText = "Cancel",
                     DefaultButton = ContentDialogButton.Close
                 };
                 if (await dialog.ShowAsync() == ContentDialogResult.Primary)
-                    await ViewModel.DeleteStoryCommand.ExecuteAsync(story);
+                    await ViewModel.DeleteItemCommand.ExecuteAsync(item);
             }
             finally
             {

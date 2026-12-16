@@ -54,13 +54,27 @@ namespace SpanishReader
                 Path.Combine(Path.GetDirectoryName(AppDataPath.GetDatabasePath())!, "theme.txt")));
             services.AddSingleton(_ => new WindowPlacementStore(
                 Path.Combine(Path.GetDirectoryName(AppDataPath.GetDatabasePath())!, "window-placement.json")));
-            services.AddSingleton<IStoryRepository>(_ => new SqliteStoryRepository(
+            services.AddSingleton(_ => new SqliteStoryRepository(
                 AppDataPath.GetDatabasePath(), Path.Combine(AppContext.BaseDirectory, "BundledStories")));
+            services.AddSingleton<IStoryRepository>(sp => sp.GetRequiredService<SqliteStoryRepository>());
+            services.AddSingleton<IPodcastRepository>(sp => sp.GetRequiredService<SqliteStoryRepository>());
+            services.AddSingleton(sp => new PodcastAudioStorage(Path.GetDirectoryName(AppDataPath.GetDatabasePath())!,
+                sp.GetRequiredService<IPodcastRepository>()));
+            services.AddSingleton<IPodcastAudioDecoder, MediaFoundationPodcastAudioDecoder>();
+            services.AddSingleton<ISpanishTranscriptionService, WhisperTranscriptionService>();
+            services.AddSingleton(_ => new WhisperDeviceSettings(Path.GetDirectoryName(AppDataPath.GetDatabasePath())!));
             services.AddSingleton<ITranslationService>(_ => new BergamotTranslationService(
                 Path.Combine(AppContext.BaseDirectory, "TranslationModels", "esen", "config.yml")));
             services.AddSingleton<MainPageViewModel>();
             services.AddSingleton(_ => new ModelDownloadService(new HttpClient(),
                 Path.Combine(Path.GetDirectoryName(AppDataPath.GetDatabasePath())!, "Models", ModelDownloadService.FileName)));
+            services.AddSingleton<HttpClient>();
+            services.AddSingleton(sp => new WhisperModelService(sp.GetRequiredService<HttpClient>(),
+                Path.GetDirectoryName(AppDataPath.GetDatabasePath())!));
+            services.AddSingleton<PodcastImportService>();
+            services.AddSingleton<IPodcastAudioPicker, PodcastAudioPicker>();
+            services.AddSingleton<PodcastImportViewModel>();
+            services.AddSingleton<WhisperSettingsViewModel>();
             services.AddSingleton<LlamaSharpLLMService>();
             services.AddSingleton<ILLMService>(sp => sp.GetRequiredService<LlamaSharpLLMService>());
             services.AddSingleton<MainPage>();
@@ -78,7 +92,8 @@ namespace SpanishReader
             });
             services.AddSingleton(sp => new SettingsPageViewModel(sp.GetRequiredService<INavigationService>(),
                 new(sp.GetRequiredService<ModelDownloadService>(), sp.GetRequiredService<LlamaSharpLLMService>().SetModelPathAsync),
-                sp.GetRequiredService<ModelDownloadViewModel>(), sp.GetRequiredService<ReadAloudViewModel>()));
+                sp.GetRequiredService<ModelDownloadViewModel>(), sp.GetRequiredService<ReadAloudViewModel>(),
+                sp.GetRequiredService<WhisperSettingsViewModel>()));
             services.AddSingleton<SettingsPage>();
             services.AddSingleton<MainWindow>();
             services.AddSingleton<ImportPage>();
@@ -92,6 +107,9 @@ namespace SpanishReader
                 sp.GetRequiredService<KokoroReadAloudService>(), sp.GetRequiredService<ReadAloudPreferenceStore>()));
             services.AddSingleton<ReadingPage>();
             services.AddSingleton<ReadingPageViewModel>();
+            services.AddSingleton<IPodcastPlayback, PodcastPlayback>();
+            services.AddSingleton<PodcastViewerViewModel>();
+            services.AddSingleton<PodcastViewerPage>();
 
             services.AddSingleton<NavigationService>();
             services.AddSingleton<INavigationService>(sp => sp.GetRequiredService<NavigationService>());
@@ -109,6 +127,30 @@ namespace SpanishReader
         /// <param name="args">Details about the launch request and process.</param>
         protected override void OnLaunched(Microsoft.UI.Xaml.LaunchActivatedEventArgs args)
         {
+#if ENABLE_WHISPER_SMOKE_TEST
+            var commandLine = Environment.GetCommandLineArgs();
+            if (commandLine.Length > 1 && commandLine[1] == "--verify-whisper")
+            {
+                // Run before opening a window or resolving services that use app data.
+                Environment.Exit(Task.Run(() => Verification.WhisperSmokeTest.RunAsync(commandLine[2..]))
+                    .GetAwaiter().GetResult());
+                return;
+            }
+            if (commandLine.Length > 1 && commandLine[1] == "--verify-podcast-audio")
+            {
+                Environment.Exit(Task.Run(() => Verification.PodcastAudioSmokeTest.RunAsync(commandLine[2..],
+                    Services.GetRequiredService<IPodcastAudioDecoder>(),
+                    Services.GetRequiredService<ISpanishTranscriptionService>())).GetAwaiter().GetResult());
+                return;
+            }
+#endif
+#if ENABLE_PODCAST_VIEWER_VERIFICATION
+            var viewerCommandLine = Environment.GetCommandLineArgs();
+            bool verifyViewer = viewerCommandLine.Length > 1 && viewerCommandLine[1] == "--verify-podcast-viewer";
+            if (verifyViewer && (viewerCommandLine.Length != 3 ||
+                string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("SPANISHREADER_PODCAST_TEST_PROFILE"))))
+                throw new ArgumentException("Specify a fixture directory and set SPANISHREADER_PODCAST_TEST_PROFILE.");
+#endif
             DispatcherQueue = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
             // Resolve eagerly so the app has one LLM service throughout its lifetime.
             var downloader = Services.GetRequiredService<ModelDownloadService>();
@@ -119,7 +161,23 @@ namespace SpanishReader
             WindowPlacementService.Restore(Window, Services.GetRequiredService<WindowPlacementStore>());
             Window.AppWindow.Closing += OnWindowClosing;
             Window.Closed += OnWindowClosed;
+#if ENABLE_PODCAST_VIEWER_VERIFICATION
+            if (verifyViewer)
+                Verification.PodcastViewerVerification.Open(Window, Services, viewerCommandLine[2]);
+#endif
             Window.Activate();
+
+            var podcastAudio = Services.GetRequiredService<PodcastAudioStorage>();
+            // Recovery is best-effort on launch. A storage problem should leave the
+            // story library usable and can be retried on a later launch or delete.
+            _ = Task.Run(async () =>
+            {
+                try { await podcastAudio.CleanupAsync().ConfigureAwait(false); }
+                catch (Exception exception)
+                {
+                    System.Diagnostics.Trace.TraceWarning("Podcast audio recovery failed: {0}", exception);
+                }
+            });
         }
 
         private async void OnWindowClosing(AppWindow sender, AppWindowClosingEventArgs args)

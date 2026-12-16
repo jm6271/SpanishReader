@@ -102,12 +102,17 @@ public sealed class BundledStoryTests : IDisposable
     {
         Directory.CreateDirectory(_directory);
         var existing = await new SqliteStoryRepository(Database).AddAsync(Content("user").ToStory());
-        // Version 4 only adds the independent import ledger. Simulate a v3 install.
+        // Remove the tables added since version 3 to simulate an existing v3 install.
         using (var connection = new SqliteConnection($"Data Source={Database};Pooling=False"))
         {
             connection.Open();
             using var command = connection.CreateCommand();
-            command.CommandText = "DROP TABLE ImportedBundledStories; PRAGMA user_version = 3;";
+            command.CommandText = """
+                DROP TABLE PodcastSentences;
+                DROP TABLE PodcastEpisodes;
+                DROP TABLE ImportedBundledStories;
+                PRAGMA user_version = 3;
+                """;
             command.ExecuteNonQuery();
         }
         Write(Content("bundle"));

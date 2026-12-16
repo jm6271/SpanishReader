@@ -5,7 +5,7 @@ using SpanishReader.Core.Models;
 
 namespace SpanishReader.Core.Services;
 
-public sealed class SqliteStoryRepository : IStoryRepository
+public sealed partial class SqliteStoryRepository : IStoryRepository, IPodcastRepository
 {
     private readonly string _databasePath;
     private readonly string _connectionString;
@@ -277,7 +277,7 @@ public sealed class SqliteStoryRepository : IStoryRepository
         command.Transaction = transaction;
         command.CommandText = "PRAGMA user_version;";
         var version = (long)command.ExecuteScalar()!;
-        if (version > 4)
+        if (version > 5)
             throw new InvalidDataException("This database requires a newer version of SpanishReader.");
 
         if (version == 1)
@@ -350,6 +350,30 @@ public sealed class SqliteStoryRepository : IStoryRepository
             command.CommandText = """
                 CREATE TABLE ImportedBundledStories (BundleId TEXT PRIMARY KEY NOT NULL);
                 PRAGMA user_version = 4;
+                """;
+            command.ExecuteNonQuery();
+        }
+        if (version < 5)
+        {
+            // Podcast IDs and transcripts are independent of story IDs and text.
+            // Store TimeSpan ticks as integers to preserve timing without rounding.
+            command.CommandText = """
+                CREATE TABLE PodcastEpisodes (
+                    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    Title TEXT NOT NULL CHECK (length(trim(Title)) > 0),
+                    RelativeAudioPath TEXT NOT NULL CHECK (length(trim(RelativeAudioPath)) > 0),
+                    DateAdded TEXT NOT NULL
+                );
+                CREATE TABLE PodcastSentences (
+                    EpisodeId INTEGER NOT NULL REFERENCES PodcastEpisodes(Id) ON DELETE CASCADE,
+                    Position INTEGER NOT NULL CHECK (Position >= 0),
+                    SpanishText TEXT NOT NULL CHECK (length(trim(SpanishText)) > 0),
+                    EnglishText TEXT NOT NULL CHECK (length(trim(EnglishText)) > 0),
+                    StartTicks INTEGER NOT NULL CHECK (StartTicks >= 0),
+                    EndTicks INTEGER NOT NULL CHECK (EndTicks > StartTicks),
+                    PRIMARY KEY (EpisodeId, Position)
+                );
+                PRAGMA user_version = 5;
                 """;
             command.ExecuteNonQuery();
         }

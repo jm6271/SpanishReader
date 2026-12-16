@@ -3,23 +3,28 @@ using CommunityToolkit.Mvvm.Input;
 using System.Collections.ObjectModel;
 using SpanishReader.Core.Models;
 using SpanishReader.Core.Abstractions;
+using SpanishReader.Core.Services;
 
 namespace SpanishReader.Core.ViewModels;
 
-public partial class MainPageViewModel(IStoryRepository repository, INavigationService navigationService) : ObservableObject
+public partial class MainPageViewModel(IStoryRepository storyRepository, IPodcastRepository podcastRepository,
+    PodcastAudioStorage podcastStorage, INavigationService navigationService) : ObservableObject
 {
     private bool _reloadRequested;
-    // Keep the complete snapshot so changing criteria can restore hidden stories.
-    private readonly List<Story> _allStories = [];
+    // Keep the unfiltered snapshot so changing criteria can restore hidden items.
+    private readonly List<LibraryItem> _allItems = [];
+    private LibraryQueryResult _libraryResult = new([], 0);
 
     [ObservableProperty] public partial LibrarySortOrder SelectedSortOrder { get; set; } = LibrarySortOrder.NewestFirst;
     [ObservableProperty] public partial CEFR? SelectedLevel { get; set; }
+    [ObservableProperty] public partial LibraryMediaFilter SelectedMediaFilter { get; set; } = LibraryMediaFilter.All;
     [ObservableProperty] public partial string SearchText { get; set; } = string.Empty;
 
-    partial void OnSelectedSortOrderChanged(LibrarySortOrder value) => RefreshVisibleStories();
-    partial void OnSelectedLevelChanged(CEFR? value) => RefreshVisibleStories();
-    partial void OnSearchTextChanged(string value) => RefreshVisibleStories();
-    public ObservableCollection<Story> Stories { get; } = [];
+    partial void OnSelectedSortOrderChanged(LibrarySortOrder value) => RefreshVisibleItems();
+    partial void OnSelectedLevelChanged(CEFR? value) => RefreshVisibleItems();
+    partial void OnSelectedMediaFilterChanged(LibraryMediaFilter value) => RefreshVisibleItems();
+    partial void OnSearchTextChanged(string value) => RefreshVisibleItems();
+    public ObservableCollection<LibraryItem> Items { get; } = [];
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsEmpty))]
@@ -31,48 +36,48 @@ public partial class MainPageViewModel(IStoryRepository repository, INavigationS
     [NotifyPropertyChangedFor(nameof(HasNoResults))]
     public partial string ErrorMessage { get; set; } = string.Empty;
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsEmpty))]
+    [NotifyPropertyChangedFor(nameof(HasNoResults))]
+    public partial string PodcastLoadErrorMessage { get; set; } = string.Empty;
+
     [ObservableProperty] public partial string SuccessMessage { get; set; } = string.Empty;
     [ObservableProperty] public partial string ImportWarningMessage { get; set; } = string.Empty;
+    [ObservableProperty] public partial string ActionWarningMessage { get; set; } = string.Empty;
     [ObservableProperty] public partial string ActionErrorMessage { get; set; } = string.Empty;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanUseLibrary))]
     [NotifyCanExecuteChangedFor(nameof(EditStoryCommand))]
-    [NotifyCanExecuteChangedFor(nameof(DeleteStoryCommand))]
-    [NotifyCanExecuteChangedFor(nameof(OpenStoryCommand))]
+    [NotifyCanExecuteChangedFor(nameof(DeleteItemCommand))]
+    [NotifyCanExecuteChangedFor(nameof(OpenItemCommand))]
     [NotifyCanExecuteChangedFor(nameof(ImportStoryCommand))]
     [NotifyCanExecuteChangedFor(nameof(OpenSettingsCommand))]
     public partial bool IsDeleting { get; set; }
 
     public bool CanUseLibrary => !IsDeleting;
-    public bool IsEmpty => !IsLoading && ErrorMessage.Length == 0 && _allStories.Count == 0;
-    public bool HasNoResults => !IsLoading && ErrorMessage.Length == 0 && _allStories.Count > 0 && Stories.Count == 0;
+    public bool IsEmpty => CanShowEmptyState && _libraryResult.IsEmpty;
+    public bool HasNoResults => CanShowEmptyState && _libraryResult.HasNoResults;
+    private bool CanShowEmptyState => !IsLoading && ErrorMessage.Length == 0 && PodcastLoadErrorMessage.Length == 0;
 
-    private void RefreshVisibleStories()
+    private void RefreshVisibleItems()
     {
-        var query = SearchText.Trim();
-        var matches = _allStories.Where(story =>
-            (SelectedLevel is null || story.Level == SelectedLevel) &&
-            (query.Length == 0 || story.Title.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-             story.EnglishTitle.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-             story.Author.Contains(query, StringComparison.OrdinalIgnoreCase)));
-        var ordered = SelectedSortOrder switch
-        {
-            LibrarySortOrder.OldestFirst => matches.OrderBy(s => s.DateAdded).ThenBy(s => s.Id),
-            LibrarySortOrder.CefrAscending => matches.OrderBy(s => s.Level).ThenByDescending(s => s.DateAdded).ThenByDescending(s => s.Id),
-            LibrarySortOrder.CefrDescending => matches.OrderByDescending(s => s.Level).ThenByDescending(s => s.DateAdded).ThenByDescending(s => s.Id),
-            _ => matches.OrderByDescending(s => s.DateAdded).ThenByDescending(s => s.Id)
-        };
-        Stories.Clear();
-        foreach (var story in ordered) Stories.Add(story);
+        _libraryResult = LibraryQuery.Apply(_allItems, SelectedSortOrder, SelectedLevel, SearchText, SelectedMediaFilter);
+        Items.Clear();
+        foreach (var item in _libraryResult.Items) Items.Add(item);
         OnPropertyChanged(nameof(IsEmpty));
         OnPropertyChanged(nameof(HasNoResults));
     }
 
-    // Navigation delivers a saved story before this singleton page loads.
+    // Navigation can deliver a saved item before this singleton page loads.
     public void PrepareForDisplay(object? parameter)
     {
-        SuccessMessage = ImportWarningMessage = ActionErrorMessage = string.Empty;
+        SuccessMessage = ImportWarningMessage = ActionWarningMessage = ActionErrorMessage = string.Empty;
+        if (parameter is PodcastEpisodeSummary podcast)
+        {
+            SuccessMessage = $"Imported “{podcast.Title}”.";
+            return;
+        }
         // Accept a bare Story for existing navigation callers as an import.
         var change = parameter as LibraryChange;
         var story = change?.Story ?? parameter as Story;
@@ -89,8 +94,8 @@ public partial class MainPageViewModel(IStoryRepository repository, INavigationS
     [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task LoadAsync()
     {
-        // A return from import can arrive while an earlier library read is pending.
-        // Queue another read rather than letting that stale result hide the new story.
+        // Navigation or deletion can request a refresh while an earlier read is pending.
+        // Read both types again before publishing a snapshot if that happens.
         if (IsLoading)
         {
             _reloadRequested = true;
@@ -102,18 +107,39 @@ public partial class MainPageViewModel(IStoryRepository repository, INavigationS
             do
             {
                 _reloadRequested = false;
-                ErrorMessage = string.Empty;
+                ErrorMessage = PodcastLoadErrorMessage = string.Empty;
+
+                // The two reads can fail independently even when they share a database.
+                IReadOnlyList<Story> stories = [];
+                string storyError = string.Empty;
                 try
                 {
-                    var stories = await repository.GetAllAsync();
-                    _allStories.Clear();
-                    _allStories.AddRange(stories);
-                    RefreshVisibleStories();
+                    stories = await storyRepository.GetAllAsync();
                 }
                 catch (Exception)
                 {
-                    ErrorMessage = "The library could not be loaded. Please try again.";
+                    storyError = "Stories could not be loaded.";
                 }
+
+                IReadOnlyList<PodcastEpisodeSummary> podcasts = [];
+                string podcastError = string.Empty;
+                try
+                {
+                    podcasts = await podcastRepository.GetEpisodeSummariesAsync();
+                }
+                catch (Exception)
+                {
+                    podcastError = "Podcasts could not be loaded.";
+                }
+
+                if (_reloadRequested) continue;
+
+                _allItems.Clear();
+                _allItems.AddRange(stories.Select(story => new LibraryItem(story)));
+                _allItems.AddRange(podcasts.Select(podcast => new LibraryItem(podcast)));
+                ErrorMessage = storyError;
+                PodcastLoadErrorMessage = podcastError;
+                RefreshVisibleItems();
             } while (_reloadRequested);
         }
         finally
@@ -130,9 +156,12 @@ public partial class MainPageViewModel(IStoryRepository repository, INavigationS
     private void OpenSettings() => navigationService.Navigate<SettingsPageViewModel>();
 
     [RelayCommand(CanExecute = nameof(CanUseLibrary))]
-    private void OpenStory(Story? story)
+    private void OpenItem(LibraryItem? item)
     {
-        if (story is not null) navigationService.Navigate<ReadingPageViewModel>(story);
+        if (item?.Story is { } story)
+            navigationService.Navigate<ReadingPageViewModel>(story);
+        else if (item?.Podcast is { } podcast)
+            navigationService.Navigate<PodcastViewerViewModel>(podcast.Id);
     }
 
     [RelayCommand(CanExecute = nameof(CanUseLibrary))]
@@ -143,27 +172,44 @@ public partial class MainPageViewModel(IStoryRepository repository, INavigationS
 
     // The WinUI page asks for confirmation before executing this command.
     [RelayCommand(CanExecute = nameof(CanUseLibrary))]
-    private async Task DeleteStoryAsync(Story? story)
+    private async Task DeleteItemAsync(LibraryItem? item)
     {
-        if (story is null || IsDeleting) return;
+        if (item is null || IsDeleting) return;
         IsDeleting = true;
-        SuccessMessage = ImportWarningMessage = ActionErrorMessage = string.Empty;
+        SuccessMessage = ImportWarningMessage = ActionWarningMessage = ActionErrorMessage = string.Empty;
         try
         {
-            await repository.DeleteAsync(story.Id);
-            _allStories.RemoveAll(item => item.Id == story.Id);
-            RefreshVisibleStories();
-            SuccessMessage = $"Deleted “{story.Title}”.";
-            // Queue a final read even if an earlier snapshot is still loading.
-            await LoadAsync();
+            if (item.MediaType == LibraryMediaType.Story)
+                await storyRepository.DeleteAsync(item.Id);
+            else
+                await podcastStorage.DeleteEpisodeAsync(item.Id);
+
+            SuccessMessage = $"Deleted “{item.Title}”.";
+            await RemoveDeletedItemAsync(item);
+        }
+        catch (PodcastAudioCleanupException)
+        {
+            ActionWarningMessage = $"Deleted “{item.Title}”. The app will retry audio cleanup the next time it starts.";
+            await RemoveDeletedItemAsync(item);
         }
         catch (Exception)
         {
-            ActionErrorMessage = $"“{story.Title}” could not be deleted. Please try Delete again.";
+            ActionErrorMessage = $"“{item.Title}” could not be deleted. Please try Delete again.";
+            if (item.Podcast is not null)
+                await LoadAsync();
         }
         finally
         {
             IsDeleting = false;
         }
+    }
+
+    private async Task RemoveDeletedItemAsync(LibraryItem item)
+    {
+        // Remove the committed deletion immediately, even if the refresh needs
+        // to wait for an older read or the repository is temporarily unavailable.
+        _allItems.RemoveAll(candidate => candidate.Key == item.Key);
+        RefreshVisibleItems();
+        await LoadAsync();
     }
 }

@@ -60,7 +60,7 @@ public sealed class EditingTests
         Assert.Equal(LibraryChangeKind.Updated, change.Kind);
         Assert.False(vm.HasChanges);
         Assert.False(vm.SaveCommand.CanExecute(null));
-        var library = new MainPageViewModel(repository, navigation);
+        var library = LibraryTestSetup.CreateStoryLibrary(repository, navigation);
         library.PrepareForDisplay(change);
         Assert.Contains("Updated “Editada”", library.SuccessMessage);
     }
@@ -119,7 +119,7 @@ public sealed class EditingTests
         await vm.SaveCommand.ExecuteAsync(null);
         Assert.Equal("", repository.Saved!.Sentences[0].EnglishText);
         Assert.Equal("New end", repository.Saved.Sentences[1].EnglishText);
-        var library = new MainPageViewModel(repository, navigation);
+        var library = LibraryTestSetup.CreateStoryLibrary(repository, navigation);
         library.PrepareForDisplay(navigation.Parameter);
         Assert.Contains("Updated", library.ImportWarningMessage);
         Assert.Contains("1 sentence has no English translation", library.ImportWarningMessage);
@@ -174,22 +174,22 @@ public sealed class EditingTests
         var pending = new TaskCompletionSource();
         var story = Original();
         var repository = new Repository { Items = [story], Delete = _ => pending.Task };
-        var vm = new MainPageViewModel(repository, new Navigation());
+        var vm = LibraryTestSetup.CreateStoryLibrary(repository, new Navigation());
         await vm.LoadCommand.ExecuteAsync(null);
-        var deleting = vm.DeleteStoryCommand.ExecuteAsync(story);
+        var deleting = vm.DeleteItemCommand.ExecuteAsync(new LibraryItem(story));
         Assert.True(vm.IsDeleting);
-        Assert.Single(vm.Stories);
+        Assert.Single(vm.Items);
         Assert.False(vm.EditStoryCommand.CanExecute(story));
-        Assert.False(vm.OpenStoryCommand.CanExecute(story));
-        await vm.DeleteStoryCommand.ExecuteAsync(story);
+        Assert.False(vm.OpenItemCommand.CanExecute(new LibraryItem(story)));
+        await vm.DeleteItemCommand.ExecuteAsync(new LibraryItem(story));
         Assert.Equal(1, repository.DeleteCalls);
         pending.SetException(new IOException());
         await deleting;
-        Assert.Single(vm.Stories);
+        Assert.Single(vm.Items);
         Assert.NotEmpty(vm.ActionErrorMessage);
         repository.Delete = _ => Task.CompletedTask;
-        await vm.DeleteStoryCommand.ExecuteAsync(story);
-        Assert.Empty(vm.Stories);
+        await vm.DeleteItemCommand.ExecuteAsync(new LibraryItem(story));
+        Assert.Empty(vm.Items);
         Assert.True(vm.IsEmpty);
         Assert.Empty(vm.ActionErrorMessage);
         Assert.Contains("Deleted", vm.SuccessMessage);
@@ -202,15 +202,15 @@ public sealed class EditingTests
         var pending = new TaskCompletionSource<IReadOnlyList<Story>>();
         var repository = new Repository { Items = [story], PendingLoad = pending.Task };
         var navigation = new Navigation();
-        var vm = new MainPageViewModel(repository, navigation);
+        var vm = LibraryTestSetup.CreateStoryLibrary(repository, navigation);
         vm.EditStoryCommand.Execute(story);
         Assert.Equal(typeof(EditStoryPageViewModel), navigation.Target);
         Assert.Same(story, navigation.Parameter);
         var loading = vm.LoadCommand.ExecuteAsync(null);
-        await vm.DeleteStoryCommand.ExecuteAsync(story);
+        await vm.DeleteItemCommand.ExecuteAsync(new LibraryItem(story));
         pending.SetResult([story]);
         await loading;
-        Assert.Empty(vm.Stories);
+        Assert.Empty(vm.Items);
         Assert.True(vm.IsEmpty);
     }
 
