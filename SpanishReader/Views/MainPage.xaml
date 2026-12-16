@@ -14,6 +14,12 @@
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="ms-appx:///Themes/ReaderTheme.xaml" />
             </ResourceDictionary.MergedDictionaries>
+            <Style x:Key="LibraryTagStyle" TargetType="Border">
+                <Setter Property="BorderBrush" Value="{ThemeResource ReaderRuleBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="4" />
+                <Setter Property="Padding" Value="8,3" />
+            </Style>
         </ResourceDictionary>
     </Page.Resources>
 
@@ -87,6 +93,23 @@
                             </AppBarButton.Flyout>
                         </AppBarButton>
 
+                        <AppBarButton Icon="Filter" Label="Media type" AutomationProperties.AutomationId="LibraryMedia"
+                                      AutomationProperties.Name="Filter library by media type">
+                            <AppBarButton.Flyout>
+                                <MenuFlyout>
+                                    <RadioMenuFlyoutItem Text="All" GroupName="LibraryMedia" Tag="All"
+                                        Click="OnMediaClicked" IsChecked="{x:Bind local:MainPage.IsMediaSelected(ViewModel.SelectedMediaFilter, 'All'), Mode=OneWay}"
+                                        AutomationProperties.AutomationId="MediaAll" />
+                                    <RadioMenuFlyoutItem Text="Stories" GroupName="LibraryMedia" Tag="Stories"
+                                        Click="OnMediaClicked" IsChecked="{x:Bind local:MainPage.IsMediaSelected(ViewModel.SelectedMediaFilter, 'Stories'), Mode=OneWay}"
+                                        AutomationProperties.AutomationId="MediaStories" />
+                                    <RadioMenuFlyoutItem Text="Podcasts" GroupName="LibraryMedia" Tag="Podcasts"
+                                        Click="OnMediaClicked" IsChecked="{x:Bind local:MainPage.IsMediaSelected(ViewModel.SelectedMediaFilter, 'Podcasts'), Mode=OneWay}"
+                                        AutomationProperties.AutomationId="MediaPodcasts" />
+                                </MenuFlyout>
+                            </AppBarButton.Flyout>
+                        </AppBarButton>
+
                         <AppBarButton Icon="Filter" Label="CEFR level" AutomationProperties.AutomationId="LibraryLevel" AutomationProperties.Name="Filter library by CEFR level">
                             <AppBarButton.Flyout>
                                 <MenuFlyout>
@@ -125,8 +148,12 @@
                                  IsOpen="{x:Bind local:UiHelpers.HasText(ViewModel.ActionErrorMessage), Mode=OneWay}"
                                  Message="{x:Bind ViewModel.ActionErrorMessage, Mode=OneWay}"
                                  AutomationProperties.AutomationId="LibraryActionError" />
+                        <InfoBar Severity="Warning" IsClosable="True"
+                                 IsOpen="{x:Bind local:UiHelpers.HasText(ViewModel.ActionWarningMessage), Mode=OneWay}"
+                                 Message="{x:Bind ViewModel.ActionWarningMessage, Mode=OneWay}"
+                                 AutomationProperties.AutomationId="LibraryActionWarning" />
                         <ProgressBar IsIndeterminate="True" Foreground="{ThemeResource ReaderAccentBrush}"
-                                     AutomationProperties.Name="Deleting story"
+                                     AutomationProperties.Name="Deleting library item"
                                      Visibility="{x:Bind local:UiHelpers.When(ViewModel.IsDeleting), Mode=OneWay}" />
                         <InfoBar Severity="Success" IsClosable="True"
                                  IsOpen="{x:Bind local:UiHelpers.HasText(ViewModel.SuccessMessage), Mode=OneWay}"
@@ -145,6 +172,15 @@
                                         AutomationProperties.AutomationId="RetryLibrary" />
                             </InfoBar.ActionButton>
                         </InfoBar>
+                        <InfoBar Severity="Error" IsClosable="False"
+                                 IsOpen="{x:Bind local:UiHelpers.HasText(ViewModel.PodcastLoadErrorMessage), Mode=OneWay}"
+                                 Message="{x:Bind ViewModel.PodcastLoadErrorMessage, Mode=OneWay}"
+                                 AutomationProperties.AutomationId="PodcastLoadError">
+                            <InfoBar.ActionButton>
+                                <Button Content="Try again" Command="{x:Bind ViewModel.LoadCommand}"
+                                        AutomationProperties.AutomationId="RetryPodcasts" />
+                            </InfoBar.ActionButton>
+                        </InfoBar>
                         <ProgressBar IsIndeterminate="True" Foreground="{ThemeResource ReaderAccentBrush}" AutomationProperties.Name="Loading library"
                                      Visibility="{x:Bind local:UiHelpers.When(ViewModel.IsLoading), Mode=OneWay}" />
                         <TextBlock Text="Your library is empty. Import a story to get started." TextWrapping="Wrap"
@@ -152,7 +188,7 @@
                                    Foreground="{ThemeResource ReaderMutedBrush}" TextAlignment="Center"
                                    Visibility="{x:Bind local:UiHelpers.When(ViewModel.IsEmpty), Mode=OneWay}"
                                    AutomationProperties.AutomationId="EmptyLibrary" />
-                        <TextBlock Text="No stories match your search or CEFR filter." TextWrapping="Wrap"
+                        <TextBlock Text="No library items match your search or filters." TextWrapping="Wrap"
                                    FontFamily="Georgia" FontSize="17" FontStyle="Italic" Margin="0,12"
                                    Foreground="{ThemeResource ReaderMutedBrush}" TextAlignment="Center"
                                    Visibility="{x:Bind local:UiHelpers.When(ViewModel.HasNoResults), Mode=OneWay}"
@@ -160,11 +196,12 @@
                     </StackPanel>
 
                     <Border Grid.Row="3" Margin="0,8,0,0" BorderBrush="{ThemeResource ReaderRuleBrush}" BorderThickness="0,1,0,0">
-                        <ListView ItemsSource="{x:Bind ViewModel.Stories, Mode=OneWay}"
+                        <ListView ItemsSource="{x:Bind ViewModel.Items, Mode=OneWay}"
                                   IsEnabled="{x:Bind ViewModel.CanUseLibrary, Mode=OneWay}"
                                   Padding="0,4,0,0" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                                  AutomationProperties.AutomationId="StoryLibrary" AutomationProperties.Name="Stories"
-                                  SelectionMode="None" IsItemClickEnabled="True" ItemClick="OnStoryClicked">
+                                  AutomationProperties.AutomationId="LibraryItems" AutomationProperties.Name="Library items"
+                                  SelectionMode="None" IsItemClickEnabled="True" ItemClick="OnItemClicked"
+                                  ContainerContentChanging="OnItemContainerContentChanging">
                             <ListView.ItemContainerStyle>
                                 <Style TargetType="ListViewItem">
                                     <Setter Property="HorizontalAlignment" Value="Stretch" />
@@ -218,7 +255,7 @@
                                                             FocusVisualSecondaryBrush="{TemplateBinding FocusVisualSecondaryBrush}"
                                                             FocusVisualSecondaryThickness="{TemplateBinding FocusVisualSecondaryThickness}">
                                                         <ContentPresenter
-                                                            x:Name="StoryPresenter" Foreground="{TemplateBinding Foreground}"
+                                                            Foreground="{TemplateBinding Foreground}"
                                                             Content="{TemplateBinding Content}"
                                                             ContentTemplate="{TemplateBinding ContentTemplate}"
                                                             ContentTransitions="{TemplateBinding ContentTransitions}"
@@ -236,7 +273,7 @@
                                 </Style>
                             </ListView.ItemContainerStyle>
                             <ListView.ItemTemplate>
-                                <DataTemplate x:DataType="models:Story">
+                                <DataTemplate x:DataType="models:LibraryItem">
                                     <Grid>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
@@ -263,33 +300,34 @@
                                             <Run Text="By " /><Run Text="{x:Bind Author, Mode=OneTime}" />
                                         </TextBlock>
 
-                                        <Border
-                                            Grid.Column="1"
-                                            Grid.Row="0"
-                                            Grid.RowSpan="3"
-                                            VerticalAlignment="Top"
-                                            BorderBrush="{ThemeResource ReaderRuleBrush}" BorderThickness="1"
-                                            CornerRadius="4" Padding="8,3">
-
-                                            <TextBlock Text="{x:Bind Level, Mode=OneTime}" FontSize="11" CharacterSpacing="100" FontWeight="SemiBold" VerticalAlignment="Center" />
-                                        </Border>
+                                        <StackPanel Grid.Column="1" Grid.RowSpan="3" Orientation="Horizontal"
+                                                    Spacing="6" VerticalAlignment="Top">
+                                            <Border Style="{StaticResource LibraryTagStyle}">
+                                                <TextBlock Text="{x:Bind MediaType, Mode=OneTime}" FontSize="11" FontWeight="SemiBold" />
+                                            </Border>
+                                            <Border Style="{StaticResource LibraryTagStyle}"
+                                                    Visibility="{x:Bind local:UiHelpers.When(IsStory), Mode=OneTime}">
+                                                <TextBlock Text="{x:Bind Level, Mode=OneTime}" FontSize="11" CharacterSpacing="100" FontWeight="SemiBold" />
+                                            </Border>
+                                        </StackPanel>
                                         <!-- A native Button consumes activation so its menu does
-                                             not trigger the containing story's ItemClick. -->
+                                             not trigger the containing card's ItemClick. -->
                                         <Button Grid.Column="2" Grid.RowSpan="3" VerticalAlignment="Top" Margin="8,0,0,0"
                                                 Style="{StaticResource SubtleButtonStyle}"
                                                 Foreground="{ThemeResource ReaderInkBrush}"
-                                                AutomationProperties.AutomationId="StoryActions"
-                                                AutomationProperties.Name="{x:Bind local:MainPage.StoryActionsName(Title), Mode=OneTime}"
-                                                ToolTipService.ToolTip="Story actions">
+                                                AutomationProperties.AutomationId="LibraryItemActions"
+                                                AutomationProperties.Name="{x:Bind local:MainPage.ItemActionsName(Title), Mode=OneTime}"
+                                                ToolTipService.ToolTip="Actions">
                                             <FontIcon Glyph="&#xE712;" FontSize="16" />
                                             <Button.Flyout>
                                                 <MenuFlyout>
-                                                    <MenuFlyoutItem Text="Edit" Tag="{x:Bind}" Click="OnEditStoryClicked"
+                                                    <MenuFlyoutItem Text="Edit" Tag="{x:Bind Story, Mode=OneTime}" Click="OnEditStoryClicked"
+                                                                    Visibility="{x:Bind local:UiHelpers.When(IsStory), Mode=OneTime}"
                                                                     AutomationProperties.AutomationId="EditStory">
                                                         <MenuFlyoutItem.Icon><SymbolIcon Symbol="Edit" /></MenuFlyoutItem.Icon>
                                                     </MenuFlyoutItem>
-                                                    <MenuFlyoutItem Text="Delete" Tag="{x:Bind}" Click="OnDeleteStoryClicked"
-                                                                    AutomationProperties.AutomationId="DeleteStory">
+                                                    <MenuFlyoutItem Text="Delete" Tag="{x:Bind}" Click="OnDeleteItemClicked"
+                                                                    AutomationProperties.AutomationId="DeleteLibraryItem">
                                                         <MenuFlyoutItem.Icon><SymbolIcon Symbol="Delete" /></MenuFlyoutItem.Icon>
                                                     </MenuFlyoutItem>
                                                 </MenuFlyout>

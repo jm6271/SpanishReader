@@ -12,8 +12,8 @@ public class ReadingTests
     {
         var navigation = new FakeNavigation();
         var story = Story();
-        var library = new MainPageViewModel(new FakeRepository(), navigation);
-        library.OpenStoryCommand.Execute(story);
+        var library = LibraryTestSetup.CreateStoryLibrary(new FakeRepository(), navigation);
+        library.OpenItemCommand.Execute(new LibraryItem(story));
         Assert.Equal(typeof(ReadingPageViewModel), navigation.Target);
         Assert.Same(story, navigation.Parameter);
         var reader = new ReadingPageViewModel(navigation, new FakeTranslation(), new FakeRepository(), new FakeLlm(), Models());

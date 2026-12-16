@@ -137,6 +137,8 @@ Provide a local verification launch that opens the registered page with a saved 
 
 ## 12. Wire the Library cards, filters, and actions
 
+**Verified and complete.** [Stage 12 verification commands and results](podcast-stage-12-verification.md)
+
 Wire the Library view model to load and refresh both media types. Bind the WinUI Library to the mixed list. Add **Story** and **Podcast** tags and the media filter. Open each type in its own viewer. Wire the podcast delete action and confirmation to the episode and audio cleanup. Keep story edit and delete available. [Library markup](../SpanishReader/Views/MainPage.xaml) · [Library actions](../SpanishReader/Views/MainPage.xaml.cs)
 
 **Verify before review**

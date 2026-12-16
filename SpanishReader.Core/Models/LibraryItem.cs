@@ -28,8 +28,11 @@ public sealed class LibraryItem
     // for the reader and edit commands, and only the summary for a podcast.
     public long Id => Story?.Id ?? Podcast!.Id;
     public string Title => Story?.Title ?? Podcast!.Title;
+    public string EnglishTitle => Story?.EnglishTitle ?? string.Empty;
+    public string Author => Story?.Author ?? string.Empty;
     public DateTime DateAdded => Story?.DateAdded ?? Podcast!.DateAdded;
     public CEFR? Level => Story?.Level;
+    public bool IsStory => MediaType == LibraryMediaType.Story;
 
     // Story and podcast IDs come from separate tables and can overlap.
     public (LibraryMediaType MediaType, long Id) Key => (MediaType, Id);

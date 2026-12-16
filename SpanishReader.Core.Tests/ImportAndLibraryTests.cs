@@ -137,14 +137,14 @@ public class ImportAndLibraryTests
     public async Task LibraryRefreshKeepsCollectionInstanceAndReplacesItsContents()
     {
         var repository = new FakeRepository { Items = [new Story { Id = 1, Title = "Primera" }] };
-        var vm = new MainPageViewModel(repository, new FakeNavigation());
-        var collection = vm.Stories;
+        var vm = LibraryTestSetup.CreateStoryLibrary(repository, new FakeNavigation());
+        var collection = vm.Items;
         await vm.LoadCommand.ExecuteAsync(null);
         Assert.False(vm.IsEmpty);
         repository.Items = [new Story { Id = 2, Title = "Segunda" }];
         await vm.LoadCommand.ExecuteAsync(null);
-        Assert.Same(collection, vm.Stories);
-        Assert.Equal(2, Assert.Single(vm.Stories).Id);
+        Assert.Same(collection, vm.Items);
+        Assert.Equal(2, Assert.Single(vm.Items).Id);
         repository.Items = [];
         await vm.LoadCommand.ExecuteAsync(null);
         Assert.True(vm.IsEmpty);
@@ -154,7 +154,7 @@ public class ImportAndLibraryTests
     public async Task LibraryLoadFailureCanBeRetriedWithoutResavingCommittedStory()
     {
         var repository = new FakeRepository { LoadFailure = new IOException("Read failed") };
-        var vm = new MainPageViewModel(repository, new FakeNavigation());
+        var vm = LibraryTestSetup.CreateStoryLibrary(repository, new FakeNavigation());
         vm.PrepareForDisplay(new Story { Title = "Guardada" });
         await vm.LoadCommand.ExecuteAsync(null);
         Assert.NotEmpty(vm.ErrorMessage);
@@ -175,14 +175,14 @@ public class ImportAndLibraryTests
     {
         var pending = new TaskCompletionSource<IReadOnlyList<Story>>(TaskCreationOptions.RunContinuationsAsynchronously);
         var repository = new FakeRepository { PendingLoad = pending.Task };
-        var vm = new MainPageViewModel(repository, new FakeNavigation());
+        var vm = LibraryTestSetup.CreateStoryLibrary(repository, new FakeNavigation());
         var firstLoad = vm.LoadCommand.ExecuteAsync(null);
         Assert.True(vm.IsLoading);
         repository.Items = [new Story { Id = 2, Title = "New import" }];
         await vm.LoadCommand.ExecuteAsync(null);
         pending.SetResult([new Story { Id = 1, Title = "Older snapshot" }]);
         await firstLoad;
-        Assert.Equal(2, Assert.Single(vm.Stories).Id);
+        Assert.Equal(2, Assert.Single(vm.Items).Id);
         Assert.False(vm.IsLoading);
     }
 
@@ -221,7 +221,7 @@ public class ImportAndLibraryTests
         Assert.Empty(vm.ErrorMessage);
         Assert.Empty(vm.StoryText);
         Assert.Equal(typeof(MainPageViewModel), navigation.Target);
-        var library = new MainPageViewModel(repository, navigation);
+        var library = LibraryTestSetup.CreateStoryLibrary(repository, navigation);
         library.PrepareForDisplay(saved);
         Assert.Empty(library.SuccessMessage);
         Assert.Contains("1 sentence has no English translation", library.ImportWarningMessage);
@@ -242,7 +242,7 @@ public class ImportAndLibraryTests
         var saved = Assert.IsType<Story>(repository.Saved);
         Assert.Equal(2, translation.Calls.Count);
         Assert.All(saved.Sentences, sentence => Assert.Empty(sentence.EnglishText));
-        var library = new MainPageViewModel(repository, new FakeNavigation());
+        var library = LibraryTestSetup.CreateStoryLibrary(repository, new FakeNavigation());
         library.PrepareForDisplay(saved);
         Assert.Contains("2 sentences have no English translation", library.ImportWarningMessage);
         library.PrepareForDisplay(new Story { Title = "Completa", Sentences = [new() { SpanishText = "Hola.", EnglishText = "Hello." }] });

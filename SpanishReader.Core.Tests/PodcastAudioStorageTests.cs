@@ -220,7 +220,7 @@ public sealed class PodcastAudioStorageTests : IDisposable
         {
             // A viewer still holding the Windows file open prevents removal.
             using var inUse = File.OpenRead(removedPath);
-            await Assert.ThrowsAsync<IOException>(() => storage.DeleteEpisodeAsync(removed.Id));
+            await Assert.ThrowsAsync<PodcastAudioCleanupException>(() => storage.DeleteEpisodeAsync(removed.Id));
             Assert.True(File.Exists(removedPath));
             Assert.Null(await repository.GetEpisodeAsync(removed.Id));
         }

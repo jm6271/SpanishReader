@@ -81,7 +81,14 @@ public sealed class PodcastAudioStorage(string appDataDirectory, IPodcastReposit
         // If SQLite fails, the visible episode still has its audio. If file cleanup
         // fails after the commit, repeating the deletion or recovery can reclaim it.
         await _repository.DeleteEpisodeAsync(episodeId).ConfigureAwait(false);
-        await CleanupLockedAsync().ConfigureAwait(false);
+        try
+        {
+            await CleanupLockedAsync().ConfigureAwait(false);
+        }
+        catch (Exception exception)
+        {
+            throw new PodcastAudioCleanupException(exception);
+        }
     }
 
     /// <summary>Reclaims abandoned staged copies and audio with no saved episode.</summary>

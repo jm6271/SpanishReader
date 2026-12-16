@@ -91,10 +91,10 @@ public class LibraryQueryTests
     public async Task SortsWithDeterministicTies(LibrarySortOrder sort, string expected)
     {
         var repository = new Repository { Items = [Story(1, CEFR.C2), Story(3, CEFR.A1, 2), Story(2), Story(4, CEFR.C2, 2)] };
-        var vm = new MainPageViewModel(repository, new Navigation());
+        var vm = LibraryTestSetup.CreateStoryLibrary(repository, new Navigation());
         await vm.LoadCommand.ExecuteAsync(null);
         vm.SelectedSortOrder = sort;
-        Assert.Equal(expected, string.Join(",", vm.Stories.Select(s => s.Id)));
+        Assert.Equal(expected, string.Join(",", vm.Items.Select(s => s.Id)));
         Assert.Equal(1, repository.Loads);
     }
 
@@ -102,17 +102,17 @@ public class LibraryQueryTests
     public async Task EveryLevelAndAllLevelsRestoreOriginalObjectsAndCollection()
     {
         var repository = new Repository { Items = Enum.GetValues<CEFR>().Select((level, i) => Story(i + 1, level)).ToArray() };
-        var vm = new MainPageViewModel(repository, new Navigation());
-        var collection = vm.Stories;
+        var vm = LibraryTestSetup.CreateStoryLibrary(repository, new Navigation());
+        var collection = vm.Items;
         await vm.LoadCommand.ExecuteAsync(null);
         foreach (var level in Enum.GetValues<CEFR>())
         {
             vm.SelectedLevel = level;
-            Assert.Same(repository.Items.Single(s => s.Level == level), Assert.Single(vm.Stories));
+            Assert.Same(repository.Items.Single(s => s.Level == level), Assert.Single(vm.Items).Story);
         }
         vm.SelectedLevel = null;
-        Assert.Equal(6, vm.Stories.Count);
-        Assert.Same(collection, vm.Stories);
+        Assert.Equal(6, vm.Items.Count);
+        Assert.Same(collection, vm.Items);
         Assert.Equal(1, repository.Loads);
     }
 
@@ -122,28 +122,28 @@ public class LibraryQueryTests
         var a = Story(1); a.Title = "Árbol";
         var b = Story(2, CEFR.B1); b.EnglishTitle = "Forest";
         var c = Story(3); c.Author = "FOREST";
-        var vm = new MainPageViewModel(new Repository { Items = [a, b, c] }, new Navigation());
+        var vm = LibraryTestSetup.CreateStoryLibrary(new Repository { Items = [a, b, c] }, new Navigation());
         await vm.LoadCommand.ExecuteAsync(null);
         vm.SearchText = "  forest  ";
-        Assert.Equal(new long[] { 3, 2 }, vm.Stories.Select(s => s.Id));
+        Assert.Equal(new long[] { 3, 2 }, vm.Items.Select(s => s.Id));
         vm.SelectedLevel = CEFR.A1;
-        Assert.Same(c, Assert.Single(vm.Stories));
+        Assert.Same(c, Assert.Single(vm.Items).Story);
         vm.SearchText = "árBOL";
-        Assert.Same(a, Assert.Single(vm.Stories));
+        Assert.Same(a, Assert.Single(vm.Items).Story);
         vm.SearchText = "arbol";
         Assert.True(vm.HasNoResults);
         Assert.False(vm.IsEmpty);
         vm.SearchText = " \t ";
-        Assert.Equal(2, vm.Stories.Count);
+        Assert.Equal(2, vm.Items.Count);
         vm.SelectedLevel = null;
-        Assert.Equal(3, vm.Stories.Count);
+        Assert.Equal(3, vm.Items.Count);
     }
 
     [Fact]
     public async Task PendingLoadUsesLatestCriteriaAndSuppressesEmptyFeedback()
     {
         var pending = new TaskCompletionSource<IReadOnlyList<Story>>();
-        var vm = new MainPageViewModel(new Repository { Pending = pending.Task }, new Navigation());
+        var vm = LibraryTestSetup.CreateStoryLibrary(new Repository { Pending = pending.Task }, new Navigation());
         var load = vm.LoadCommand.ExecuteAsync(null);
         vm.SelectedLevel = CEFR.B1;
         vm.SearchText = "Título";
@@ -152,7 +152,7 @@ public class LibraryQueryTests
         Assert.False(vm.HasNoResults);
         pending.SetResult([Story(1), Story(2, CEFR.B1), Story(3, CEFR.B1, 2)]);
         await load;
-        Assert.Equal(new long[] { 2, 3 }, vm.Stories.Select(s => s.Id));
+        Assert.Equal(new long[] { 2, 3 }, vm.Items.Select(s => s.Id));
     }
 
     [Fact]
@@ -160,7 +160,10 @@ public class LibraryQueryTests
     {
         var story = Story(1, CEFR.B1);
         var repository = new Repository { Items = [story] };
-        var vm = new MainPageViewModel(repository, new Navigation()) { SelectedLevel = CEFR.B1, SearchText = "Título", SelectedSortOrder = LibrarySortOrder.OldestFirst };
+        var vm = LibraryTestSetup.CreateStoryLibrary(repository, new Navigation());
+        vm.SelectedLevel = CEFR.B1;
+        vm.SearchText = "Título";
+        vm.SelectedSortOrder = LibrarySortOrder.OldestFirst;
         await vm.LoadCommand.ExecuteAsync(null);
         // Returning from an edit can move a story outside the active filter.
         story.Level = CEFR.C2;
@@ -171,8 +174,8 @@ public class LibraryQueryTests
         repository.Items = [story, imported];
         vm.PrepareForDisplay(imported);
         await vm.LoadCommand.ExecuteAsync(null);
-        Assert.Same(imported, Assert.Single(vm.Stories));
-        await vm.DeleteStoryCommand.ExecuteAsync(imported);
+        Assert.Same(imported, Assert.Single(vm.Items).Story);
+        await vm.DeleteItemCommand.ExecuteAsync(new LibraryItem(imported));
         Assert.True(vm.HasNoResults);
         repository.Failure = new IOException();
         await vm.LoadCommand.ExecuteAsync(null);
@@ -188,7 +191,7 @@ public class LibraryQueryTests
         Assert.Equal(LibrarySortOrder.OldestFirst, vm.SelectedSortOrder);
     }
 
-    private sealed class Repository : IStoryRepository
+    internal sealed class Repository : IStoryRepository
     {
         public IReadOnlyList<Story> Items { get; set; } = [];
         public Task<IReadOnlyList<Story>>? Pending { get; set; }
