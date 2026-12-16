@@ -157,6 +157,8 @@ Start from a clean test profile and complete the normal flow from Settings to Im
 
 ## 14. Verify the release builds end to end
 
+**Local x64 checks complete.** Both installers compiled. The clean baseline installer runs and native ARM64 checks are pending. [Stage 14 procedure and results](podcast-stage-14-verification.md#results)
+
 Run the release verification on the published x64 and ARM64 builds at the agreed Windows baseline. Keep any fix discovered here in a focused follow-up change with its own verification.
 
 **Verify before review**
