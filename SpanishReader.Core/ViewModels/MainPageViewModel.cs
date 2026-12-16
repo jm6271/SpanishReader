@@ -69,10 +69,15 @@ public partial class MainPageViewModel(IStoryRepository storyRepository, IPodcas
         OnPropertyChanged(nameof(HasNoResults));
     }
 
-    // Navigation delivers a saved story before this singleton page loads.
+    // Navigation can deliver a saved item before this singleton page loads.
     public void PrepareForDisplay(object? parameter)
     {
         SuccessMessage = ImportWarningMessage = ActionWarningMessage = ActionErrorMessage = string.Empty;
+        if (parameter is PodcastEpisodeSummary podcast)
+        {
+            SuccessMessage = $"Imported “{podcast.Title}”.";
+            return;
+        }
         // Accept a bare Story for existing navigation callers as an import.
         var change = parameter as LibraryChange;
         var story = change?.Story ?? parameter as Story;

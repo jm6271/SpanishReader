@@ -3,6 +3,7 @@ using Microsoft.Data.Sqlite;
 using SpanishReader.Core.Abstractions;
 using SpanishReader.Core.Models;
 using SpanishReader.Core.Services;
+using SpanishReader.Core.ViewModels;
 using static SpanishReader.Core.Models.PodcastImportStage;
 
 namespace SpanishReader.Core.Tests;
@@ -31,6 +32,36 @@ public sealed class PodcastImportTests : IDisposable
         _storage = new PodcastAudioStorage(_data.FullName, _repository);
         _models = new WhisperModelService(_client, _data.FullName);
         _import = new PodcastImportService(_models, _storage, _decoder, _transcriber, _translator);
+    }
+
+    [Fact]
+    public async Task InaccessiblePickerSelectionClearsThePreviousAudioWhileDismissalKeepsIt()
+    {
+        InstallModel(WhisperModelId.SmallQ5);
+        var picker = new TestAudioPicker { SelectedPath = SourcePath };
+        var viewModel = new PodcastImportViewModel(_import, picker, new UnexpectedNavigation());
+        await viewModel.ChooseAudioCommand.ExecuteAsync(null);
+        viewModel.Title = "Mi podcast";
+
+        picker.SelectedPath = null;
+        await viewModel.ChooseAudioCommand.ExecuteAsync(null);
+        Assert.Equal("source.wav", viewModel.AudioFileName);
+        Assert.Equal("Mi podcast", viewModel.Title);
+        Assert.Empty(viewModel.ErrorMessage);
+
+        picker.SelectedPath = string.Empty;
+        await viewModel.ChooseAudioCommand.ExecuteAsync(null);
+        Assert.Contains("local copy", viewModel.ErrorMessage);
+        Assert.Empty(viewModel.AudioFileName);
+        Assert.Equal("Mi podcast", viewModel.Title);
+        await viewModel.ImportCommand.ExecuteAsync(null);
+        Assert.Null(_decoder.StagedPath);
+        await AssertNothingSavedAsync();
+
+        picker.SelectedPath = SourcePath;
+        await viewModel.ChooseAudioCommand.ExecuteAsync(null);
+        Assert.Equal("source.wav", viewModel.AudioFileName);
+        Assert.Empty(viewModel.ErrorMessage);
     }
 
     [Fact]
@@ -300,6 +331,18 @@ public sealed class PodcastImportTests : IDisposable
     {
         _client.Dispose();
         _data.Delete(recursive: true);
+    }
+
+    private sealed class TestAudioPicker : IPodcastAudioPicker
+    {
+        public string? SelectedPath { get; set; }
+        public Task<string?> PickAudioAsync() => Task.FromResult(SelectedPath);
+    }
+
+    private sealed class UnexpectedNavigation : INavigationService
+    {
+        public void Navigate<T>(object? parameter = null) where T : class =>
+            throw new InvalidOperationException("The import form should stay open.");
     }
 
     private sealed class ImportProgress(Action<PodcastImportProgress>? onReport = null) : IProgress<PodcastImportProgress>

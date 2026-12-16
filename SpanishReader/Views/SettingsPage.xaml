@@ -25,11 +25,12 @@
             <Button Command="{x:Bind ViewModel.BackCommand}" Style="{StaticResource SubtleButtonStyle}"
                     Foreground="{ThemeResource ReaderMutedBrush}" Padding="12,8" Margin="-12,0,0,12"
                     HorizontalAlignment="Left" MinHeight="36"
-                    AutomationProperties.AutomationId="BackToLibrary" AutomationProperties.Name="Back to library"
-                    ToolTipService.ToolTip="Back to library">
+                    AutomationProperties.AutomationId="{x:Bind ViewModel.BackAutomationId, Mode=OneWay}"
+                    AutomationProperties.Name="{x:Bind ViewModel.BackDescription, Mode=OneWay}"
+                    ToolTipService.ToolTip="{x:Bind ViewModel.BackDescription, Mode=OneWay}">
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <FontIcon Glyph="&#xE72B;" FontSize="12" />
-                    <TextBlock Text="Library" FontSize="13" />
+                    <TextBlock Text="{x:Bind ViewModel.BackLabel, Mode=OneWay}" FontSize="13" />
                 </StackPanel>
             </Button>
 
@@ -110,7 +111,7 @@
                                 CornerRadius="4" Padding="20" MaxWidth="720"
                                 AutomationProperties.AutomationId="PodcastTranscriptionCard">
                             <StackPanel Spacing="12">
-                                <TextBlock Text="Podcast transcription" FontSize="20" Foreground="{ThemeResource ReaderInkBrush}"
+                                <TextBlock x:Name="WhisperHeading" Text="Podcast transcription" FontSize="20" Foreground="{ThemeResource ReaderInkBrush}"
                                            AutomationProperties.HeadingLevel="Level2" />
                                 <TextBlock Text="Download and select a Whisper model to transcribe new podcasts."
                                            Foreground="{ThemeResource ReaderInkBrush}" TextWrapping="Wrap" />

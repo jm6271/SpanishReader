@@ -1,11 +1,12 @@
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using SpanishReader.Core.Abstractions;
 using SpanishReader.Core.ViewModels;
 
 namespace SpanishReader.Views;
 
-public sealed partial class SettingsPage : Page
+public sealed partial class SettingsPage : Page, INavigationAware
 {
     public SettingsPageViewModel ViewModel { get; }
     public ModelDownloadViewModel LanguageModel => ViewModel.LanguageModel;
@@ -19,7 +20,14 @@ public sealed partial class SettingsPage : Page
         InitializeComponent();
     }
 
-    private async void OnLoaded(object sender, RoutedEventArgs e) => await Whisper.RefreshAsync();
+    public void OnNavigatedTo(object? parameter) => ViewModel.PrepareForDisplay(parameter);
+
+    private async void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel.ReturnsToImport)
+            WhisperHeading.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0, AnimationDesired = false });
+        await Whisper.RefreshAsync();
+    }
 
     private async void OnDeleteClicked(object sender, RoutedEventArgs e) =>
         await ConfirmDeleteAsync(ViewModel.LanguageModel.CanDelete, ViewModel.LanguageModel.DeleteCommand, "Delete language model?");

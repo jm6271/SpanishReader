@@ -71,6 +71,8 @@ namespace SpanishReader
             services.AddSingleton(sp => new WhisperModelService(sp.GetRequiredService<HttpClient>(),
                 Path.GetDirectoryName(AppDataPath.GetDatabasePath())!));
             services.AddSingleton<PodcastImportService>();
+            services.AddSingleton<IPodcastAudioPicker, PodcastAudioPicker>();
+            services.AddSingleton<PodcastImportViewModel>();
             services.AddSingleton<WhisperSettingsViewModel>();
             services.AddSingleton<LlamaSharpLLMService>();
             services.AddSingleton<ILLMService>(sp => sp.GetRequiredService<LlamaSharpLLMService>());

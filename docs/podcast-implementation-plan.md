@@ -147,6 +147,8 @@ Open the app on a mixed test database. Review the tags, filters, search, orderin
 
 ## 13. Wire podcast import into the Import page
 
+**Verified and complete.** [Stage 13 verification commands and results](podcast-stage-13-verification.md)
+
 Add the Story and Podcast choice, the podcast audio picker and title, Settings guidance, progress, cancellation, and retry. Keep Story selected by default on a fresh visit. After a successful podcast save, return to the Library and refresh it through the existing navigation pattern. [Import page](../SpanishReader/Views/ImportPage.xaml) · [Import view model](../SpanishReader.Core/ViewModels/ImportPageViewModel.cs)
 
 **Verify before review**
