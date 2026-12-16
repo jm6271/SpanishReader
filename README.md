@@ -14,6 +14,14 @@ SpanishReader requires Windows 11 version 24H2 (build 26100) or later. Installer
 4. Use the reader’s playback controls to listen with an installed Windows Spanish voice. To use Kokoro, select it under **Settings → Read aloud** and download its 326 MB model. Both engines work offline and offer voice and speed controls.
 5. Use the library search, CEFR filter, and sort menu to find stories. A story's actions menu lets you edit or delete it.
 
+## Podcasts
+
+Import a local Spanish podcast to listen with synchronized Spanish subtitles and see English translations for individual sentences. SpanishReader uses Whisper to transcribe the audio and its offline translation model to translate the transcript.
+
+1. Under **Settings → Podcast transcription**, download and select a Whisper model.
+2. In the library, select **Import**, then **Podcast**. Choose an MP3, M4A, or WAV file, enter a title, and select **Import podcast**. Transcription and translation may take some time.
+3. Open the podcast from the library. Use **Play/Pause** and the seek slider to navigate the audio. Select the Spanish subtitle to pause playback and reveal its English translation.
+
 ## Installing the LLM
 
 An LLM can optionally be installed for in-context translations. It can be downloaded from the settings page. The LLM can run on any available GPUs or on the CPU. Currently `Qwen3-1.7B-Q8_0` is used.
