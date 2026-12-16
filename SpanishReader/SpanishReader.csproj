@@ -127,8 +127,15 @@
       <_UnneededPublishedRuntime Include="$([System.IO.Directory]::GetDirectories('$(_PublishedRuntimesDirectory)'))" />
       <_UnneededPublishedRuntime Remove="@(_UnneededPublishedRuntime)"
                                  Condition="'%(_UnneededPublishedRuntime.Filename)' == '$(RuntimeIdentifier)'" />
+      <!-- Whisper probes this backend before the regular CPU runtime. -->
+      <_UnneededPublishedRuntime Remove="@(_UnneededPublishedRuntime)"
+                                 Condition="'$(RuntimeIdentifier)' == 'win-x64' and '%(_UnneededPublishedRuntime.Filename)' == 'vulkan'" />
+      <_UnneededVulkanRuntime Include="$([System.IO.Directory]::GetDirectories('$(_PublishedRuntimesDirectory)/vulkan'))"
+                              Condition="'$(RuntimeIdentifier)' == 'win-x64' and Exists('$(_PublishedRuntimesDirectory)/vulkan')" />
+      <_UnneededVulkanRuntime Remove="@(_UnneededVulkanRuntime)"
+                              Condition="'%(_UnneededVulkanRuntime.Filename)' == '$(RuntimeIdentifier)'" />
     </ItemGroup>
-    <RemoveDir Directories="@(_UnneededPublishedRuntime)" />
+    <RemoveDir Directories="@(_UnneededPublishedRuntime);@(_UnneededVulkanRuntime)" />
   </Target>
 	
 	<!-- Remove unused satellite resource languages -->

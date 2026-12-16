@@ -6,7 +6,8 @@ namespace SpanishReader.Core.Services;
 
 /// <summary>Imports local audio as a saved episode with a complete translated transcript.</summary>
 public sealed class PodcastImportService(WhisperModelService models, PodcastAudioStorage storage,
-    IPodcastAudioDecoder decoder, ISpanishTranscriptionService transcription, ITranslationService translation)
+    IPodcastAudioDecoder decoder, ISpanishTranscriptionService transcription, ITranslationService translation,
+    WhisperDeviceSettings? devices = null)
 {
     private int _importing;
 
@@ -35,6 +36,7 @@ public sealed class PodcastImportService(WhisperModelService models, PodcastAudi
         {
             progress?.Report(new(stage));
             using var model = await models.AcquireSelectedModelAsync(cancellationToken).ConfigureAwait(false);
+            var device = devices?.Resolve() ?? WhisperDeviceSelection.Cpu;
 
             stage = PodcastImportStage.PreparingAudio;
             progress?.Report(new(stage));
@@ -43,14 +45,25 @@ public sealed class PodcastImportService(WhisperModelService models, PodcastAudi
             using var staged = await storage.StageAsync(sourcePath, cancellationToken).ConfigureAwait(false);
 
             stage = PodcastImportStage.Transcribing;
-            progress?.Report(new(stage));
             var segments = new List<TranscriptionSegment>();
             var duration = TimeSpan.Zero;
-            await foreach (var segment in transcription.TranscribeAsync(model.ModelPath, ReadAudioAsync(cancellationToken),
-                cancellationToken).WithCancellation(cancellationToken).ConfigureAwait(false))
+            try
+            {
+                await TranscribeAsync().ConfigureAwait(false);
+            }
+            catch (WhisperGpuException) when (device.GpuIndex.HasValue)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                segments.Add(segment);
+                string failedDevice = device.Name;
+                device = WhisperDeviceSelection.Cpu with
+                {
+                    Notice = $"Whisper could not use {failedDevice}. Transcribing on CPU."
+                };
+                // Restart from the staged source. Retaining any partial GPU results
+                // would mix two passes and could duplicate text around audio windows.
+                segments.Clear();
+                duration = TimeSpan.Zero;
+                await TranscribeAsync().ConfigureAwait(false);
             }
 
             var timed = PodcastSentenceTiming.Create(segments, duration, cancellationToken)
@@ -59,7 +72,7 @@ public sealed class PodcastImportService(WhisperModelService models, PodcastAudi
                 throw new PodcastImportException(stage, "No usable Spanish speech was found. Choose audio with clear Spanish speech.");
 
             stage = PodcastImportStage.Translating;
-            progress?.Report(new(stage, 0, timed.Length));
+            progress?.Report(new(stage, 0, timed.Length, TranscriptionNotice: device.Notice));
             var translated = new PodcastSentence[timed.Length];
             for (int index = 0; index < timed.Length; index++)
             {
@@ -72,15 +85,26 @@ public sealed class PodcastImportService(WhisperModelService models, PodcastAudi
                 if (string.IsNullOrWhiteSpace(english))
                     throw new PodcastImportException(stage, "A sentence could not be translated. Try importing the podcast again.");
                 translated[index] = new PodcastSentence(sentence.Text, english.Trim(), sentence.Start, sentence.End);
-                progress?.Report(new(stage, index + 1, timed.Length));
+                progress?.Report(new(stage, index + 1, timed.Length, TranscriptionNotice: device.Notice));
             }
 
             // Once Saving is reported, finish publishing the audio and SQLite transaction
             // together. Return the committed summary even if cancellation arrives during save.
             cancellationToken.ThrowIfCancellationRequested();
             stage = PodcastImportStage.Saving;
-            progress?.Report(new(stage));
+            progress?.Report(new(stage, TranscriptionNotice: device.Notice));
             return await staged.SaveAsync(title.Trim(), translated).ConfigureAwait(false);
+
+            async Task TranscribeAsync()
+            {
+                progress?.Report(new(stage, TranscriptionDevice: device.Name, TranscriptionNotice: device.Notice));
+                await foreach (var segment in transcription.TranscribeAsync(model.ModelPath, ReadAudioAsync(cancellationToken),
+                    cancellationToken, device.GpuIndex).WithCancellation(cancellationToken).ConfigureAwait(false))
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    segments.Add(segment);
+                }
+            }
 
             async IAsyncEnumerable<PodcastAudioWindow> ReadAudioAsync([EnumeratorCancellation] CancellationToken token)
             {

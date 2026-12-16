@@ -35,6 +35,27 @@ public sealed class PodcastImportTests : IDisposable
     }
 
     [Fact]
+    public async Task FailedGpuAttemptRestartsOnCpuAndKeepsTheNoticeAndPreference()
+    {
+        InstallModel(WhisperModelId.SmallQ5);
+        var settings = new WhisperDeviceSettings(_data.FullName, () => new(
+            [new(0, "intel", "Intel Graphics", false), new(1, "nvidia", "NVIDIA GeForce", true)]));
+        var importer = new PodcastImportService(_models, _storage, _decoder, _transcriber, _translator, settings);
+        settings.Save(settings.ReadOptions().Options.Single(option => option.Name == "Intel Graphics"));
+        _transcriber.FailGpuAfterSegment = true;
+        var progress = new ImportProgress();
+
+        await importer.ImportAsync(SourcePath, "Episodio", progress);
+
+        Assert.Equal(new int?[] { 0, null }, _transcriber.Devices);
+        Assert.Equal(new[] { "Hola.", "Adiós." }, _translator.Inputs);
+        Assert.Equal("Intel Graphics", settings.ReadOptions().Selected.Name);
+        Assert.Contains(progress.Reports, item => item.Stage == Transcribing && item.TranscriptionDevice == "Intel Graphics");
+        Assert.Contains(progress.Reports, item => item.Stage == Translating && item.TranscriptionNotice?.Contains("CPU") == true);
+        Assert.Single(await _repository.GetEpisodeSummariesAsync());
+    }
+
+    [Fact]
     public async Task InaccessiblePickerSelectionClearsThePreviousAudioWhileDismissalKeepsIt()
     {
         InstallModel(WhisperModelId.SmallQ5);
@@ -98,7 +119,7 @@ public sealed class PodcastImportTests : IDisposable
             episode.Sentences);
         Assert.Equal(["Hola.", "Adiós."], _translator.Inputs);
         Assert.Equal(
-            [new(CheckingModel), new(PreparingAudio), new(Transcribing), new(Translating, 0, 2),
+            [new(CheckingModel), new(PreparingAudio), new(Transcribing, TranscriptionDevice: "CPU"), new(Translating, 0, 2),
              new(Translating, 1, 2), new(Translating, 2, 2), new(Saving)],
             progress.Reports);
         Assert.Contains(".part.", _decoder.StagedPath);
@@ -377,6 +398,8 @@ public sealed class PodcastImportTests : IDisposable
     {
         public string? ModelPath { get; private set; }
         public Func<CancellationToken, Task>? DuringTranscription { get; set; }
+        public bool FailGpuAfterSegment { get; set; }
+        public List<int?> Devices { get; } = [];
         public TranscriptionSegment[] Segments { get; set; } =
         [
             new(TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), "Hola."),
@@ -387,13 +410,20 @@ public sealed class PodcastImportTests : IDisposable
             CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
         public async IAsyncEnumerable<TranscriptionSegment> TranscribeAsync(string modelPath,
-            IAsyncEnumerable<PodcastAudioWindow> audio, [EnumeratorCancellation] CancellationToken cancellationToken = default)
+            IAsyncEnumerable<PodcastAudioWindow> audio, [EnumeratorCancellation] CancellationToken cancellationToken = default,
+            int? gpuDevice = null)
         {
             ModelPath = modelPath;
+            Devices.Add(gpuDevice);
             await foreach (var window in audio.WithCancellation(cancellationToken))
             {
                 if (window.StartSample == 0 && DuringTranscription is not null)
                     await DuringTranscription(cancellationToken);
+            }
+            if (gpuDevice.HasValue && FailGpuAfterSegment)
+            {
+                yield return new(TimeSpan.Zero, TimeSpan.FromSeconds(1), "Texto descartado.");
+                throw new WhisperGpuException("Simulated Vulkan device loss.");
             }
             foreach (var segment in Segments)
                 yield return segment;

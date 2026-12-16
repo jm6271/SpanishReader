@@ -62,6 +62,7 @@ namespace SpanishReader
                 sp.GetRequiredService<IPodcastRepository>()));
             services.AddSingleton<IPodcastAudioDecoder, MediaFoundationPodcastAudioDecoder>();
             services.AddSingleton<ISpanishTranscriptionService, WhisperTranscriptionService>();
+            services.AddSingleton(_ => new WhisperDeviceSettings(Path.GetDirectoryName(AppDataPath.GetDatabasePath())!));
             services.AddSingleton<ITranslationService>(_ => new BergamotTranslationService(
                 Path.Combine(AppContext.BaseDirectory, "TranslationModels", "esen", "config.yml")));
             services.AddSingleton<MainPageViewModel>();

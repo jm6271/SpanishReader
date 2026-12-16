@@ -220,6 +220,10 @@
                             <StackPanel Spacing="6" Visibility="{x:Bind local:UiHelpers.When(Podcast.IsImporting), Mode=OneWay}">
                                 <TextBlock Text="{x:Bind Podcast.ProgressText, Mode=OneWay}" TextWrapping="Wrap"
                                            AutomationProperties.AutomationId="PodcastImportStatus" AutomationProperties.LiveSetting="Polite" />
+                                <InfoBar Severity="Informational" IsClosable="False"
+                                         IsOpen="{x:Bind local:UiHelpers.HasText(Podcast.TranscriptionNotice), Mode=OneWay}"
+                                         Message="{x:Bind Podcast.TranscriptionNotice, Mode=OneWay}"
+                                         AutomationProperties.AutomationId="PodcastTranscriptionNotice" />
                                 <ProgressBar IsIndeterminate="{x:Bind Podcast.IsProgressIndeterminate, Mode=OneWay}"
                                              Value="{x:Bind Podcast.ProgressPercent, Mode=OneWay}" Maximum="100"
                                              Foreground="{ThemeResource ReaderAccentBrush}"

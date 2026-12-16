@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using SpanishReader.Core.Services;
 using Whisper.net;
@@ -7,7 +8,7 @@ namespace SpanishReader.Core.Verification;
 
 public static class WhisperVerification
 {
-    public static async Task RunAsync(string modelPath, string wavePath, TextWriter output)
+    public static async Task RunAsync(string modelPath, string wavePath, TextWriter output, bool compareDevices = false)
     {
         output.WriteLine($"OS: {Environment.OSVersion.Version}, {RuntimeInformation.OSArchitecture}");
         output.WriteLine($"Process: {RuntimeInformation.ProcessArchitecture}, {RuntimeInformation.FrameworkDescription}");
@@ -18,10 +19,26 @@ public static class WhisperVerification
         if (!File.Exists(modelPath))
             throw new FileNotFoundException("Whisper model file was not found.", modelPath);
 
+        if (compareDevices)
+        {
+            var devices = WhisperVulkanRuntime.GetDevices();
+            if (devices.Count == 0)
+                throw new InvalidOperationException("No Vulkan transcription device is available.");
+            foreach (var device in devices.OrderByDescending(device => device.IsDedicated))
+                await VerifyDeviceAsync(modelPath, wavePath, output, device.Name, device.Index);
+        }
+        await VerifyDeviceAsync(modelPath, wavePath, output, "CPU", null);
+    }
+
+    private static async Task VerifyDeviceAsync(string modelPath, string wavePath, TextWriter output, string name, int? gpuDevice)
+    {
+        output.WriteLine($"Transcription device: {name}");
+        var stopwatch = Stopwatch.StartNew();
         using var wave = File.OpenRead(wavePath);
         var transcription = new WhisperTranscriptionService();
         int segments = 0;
-        await foreach (var segment in transcription.TranscribeAsync(modelPath, wave))
+        await foreach (var segment in transcription.TranscribeAsync(modelPath,
+            WhisperTranscriptionService.ReadWaveWindowsAsync(wave, CancellationToken.None), gpuDevice: gpuDevice))
         {
             if (string.IsNullOrWhiteSpace(segment.Text))
                 continue;
@@ -33,6 +50,6 @@ public static class WhisperVerification
         if (segments == 0)
             throw new InvalidDataException("Whisper returned no usable transcription segments.");
 
-        output.WriteLine($"Whisper verification passed with {segments} segments.");
+        output.WriteLine($"Whisper verification passed with {segments} segments in {stopwatch.Elapsed.TotalSeconds:F2}s.");
     }
 }

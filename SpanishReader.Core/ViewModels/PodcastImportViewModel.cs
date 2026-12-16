@@ -25,7 +25,7 @@ public partial class PodcastImportViewModel(PodcastImportService importer, IPodc
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsImporting), nameof(CanEdit), nameof(ProgressText),
-        nameof(IsProgressIndeterminate), nameof(ProgressPercent))]
+        nameof(IsProgressIndeterminate), nameof(ProgressPercent), nameof(TranscriptionNotice))]
     [NotifyCanExecuteChangedFor(nameof(ChooseAudioCommand), nameof(ImportCommand), nameof(OpenSettingsCommand),
         nameof(CancelImportCommand))]
     public partial PodcastImportProgress? Progress { get; private set; }
@@ -36,6 +36,7 @@ public partial class PodcastImportViewModel(PodcastImportService importer, IPodc
     public partial bool IsCancelling { get; private set; }
 
     public bool IsImporting => Progress.HasValue;
+    public string TranscriptionNotice => Progress?.TranscriptionNotice ?? string.Empty;
     public bool CanEdit => !IsImporting && !IsPicking;
     private bool CanCancel => IsImporting && !IsCancelling && Progress?.Stage != PodcastImportStage.Saving;
 
@@ -49,6 +50,8 @@ public partial class PodcastImportViewModel(PodcastImportService importer, IPodc
         _ when IsCancelling => "Cancelling import…",
         PodcastImportStage.CheckingModel => "Checking the Whisper model…",
         PodcastImportStage.PreparingAudio => "Preparing audio…",
+        PodcastImportStage.Transcribing when Progress?.TranscriptionDevice is string device =>
+            $"Transcribing Spanish audio on {device}…",
         PodcastImportStage.Transcribing => "Transcribing Spanish audio…",
         PodcastImportStage.Translating => $"Translating sentences… {Progress.Value.CompletedSentences} of {Progress.Value.TotalSentences}",
         _ => string.Empty

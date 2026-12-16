@@ -17,7 +17,7 @@ public sealed class WhisperTranscriptionService : ISpanishTranscriptionService
         TranscribeAsync(modelPath, ReadWaveWindowsAsync(normalizedWave, cancellationToken), cancellationToken);
 
     public async IAsyncEnumerable<TranscriptionSegment> TranscribeAsync(string modelPath, IAsyncEnumerable<PodcastAudioWindow> audio,
-        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        [EnumeratorCancellation] CancellationToken cancellationToken = default, int? gpuDevice = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(modelPath);
         ArgumentNullException.ThrowIfNull(audio);
@@ -29,9 +29,13 @@ public sealed class WhisperTranscriptionService : ISpanishTranscriptionService
             throw new InvalidDataException("The podcast audio contains no samples.");
         cancellationToken.ThrowIfCancellationRequested();
 
-        using var factory = WhisperFactory.FromPath(modelPath, new WhisperFactoryOptions { UseGpu = false });
+        if (!gpuDevice.HasValue)
+            WhisperVulkanRuntime.TrackAdapterChanges();
+        using var gpu = gpuDevice is int index ? VulkanWhisperProcessor.Open(modelPath, index) : null;
+        using var factory = gpu is null
+            ? WhisperFactory.FromPath(modelPath, new WhisperFactoryOptions { UseGpu = false }) : null;
         using var inferenceCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        await using var processor = factory.CreateBuilder().WithLanguage("es").WithTokenTimestamps().Build();
+        await using var processor = factory?.CreateBuilder().WithLanguage("es").WithTokenTimestamps().Build();
         try
         {
             TimeSpan? previousDecodeEnd = null;
@@ -58,7 +62,9 @@ public sealed class WhisperTranscriptionService : ISpanishTranscriptionService
                     continue;
 
                 var nextTail = new List<WhisperSegmentWindow.TimedWord>();
-                await using var segments = processor.ProcessAsync(window.Samples, inferenceCancellation.Token).GetAsyncEnumerator();
+                var stream = gpu is null ? processor!.ProcessAsync(window.Samples, inferenceCancellation.Token)
+                    : gpu.ProcessAsync(window.Samples, inferenceCancellation.Token);
+                await using var segments = stream.GetAsyncEnumerator();
                 bool hasSegment = await segments.MoveNextAsync().ConfigureAwait(false);
                 if (reconcileStart && (previous is not null || previousTail.Count != 0))
                 {

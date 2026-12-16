@@ -15,7 +15,8 @@ public interface ISpanishTranscriptionService
     /// <param name="modelPath">Path to a multilingual Whisper model file.</param>
     /// <param name="audio">Audio windows in ascending sample order. Forward gaps are allowed.</param>
     /// <param name="cancellationToken">Cancels enumeration and requests cancellation of native processing.</param>
+    /// <param name="gpuDevice">Vulkan device ordinal in Whisper, or null for the CPU.</param>
     /// <exception cref="InvalidDataException">The audio contains overlapping, out-of-order, or invalid sample windows.</exception>
     IAsyncEnumerable<TranscriptionSegment> TranscribeAsync(string modelPath, IAsyncEnumerable<PodcastAudioWindow> audio,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default, int? gpuDevice = null);
 }
