@@ -195,6 +195,81 @@ public sealed class WhisperModelTests : IDisposable
     }
 
     [Fact]
+    public async Task PartialDownloadCanBeDiscardedAfterRestartWithoutClearingSelection()
+    {
+        using var client = new HttpClient(new ModelHandler(_ =>
+        {
+            var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent([1, 2]) };
+            response.Content.Headers.ContentLength = 10;
+            return response;
+        }));
+        var settings = new WhisperSettingsViewModel(Open(client));
+        var small = settings.Models.Single(model => model.Id == SmallQ5);
+        await small.DownloadCommand.ExecuteAsync(null);
+        Assert.True(small.CanDelete);
+        Assert.False(small.CanSelect);
+
+        settings = new WhisperSettingsViewModel(Open(client));
+        await settings.RefreshAsync();
+        small = settings.Models.Single(model => model.Id == SmallQ5);
+        Assert.True(small.CanDelete);
+        Assert.Equal("Resume download", small.DownloadLabel);
+        await small.DeleteCommand.ExecuteAsync(null);
+        Assert.False(File.Exists(ModelPath(SmallQ5) + ".partial"));
+        Assert.False(small.CanDelete);
+        Assert.True(small.IsSelected);
+        Assert.Equal("Download", small.DownloadLabel);
+    }
+
+    [Fact]
+    public async Task DiscardFromStaleSettingsPreservesNewInstallation()
+    {
+        using var client = new HttpClient(new ModelHandler(RespondWithModel));
+        Directory.CreateDirectory(Path.GetDirectoryName(ModelPath(SmallQ5))!);
+        File.WriteAllBytes(ModelPath(SmallQ5) + ".partial", Payload(SmallQ5));
+        var settings = new WhisperSettingsViewModel(Open(client));
+        await settings.RefreshAsync();
+        var small = settings.Models.Single(model => model.Id == SmallQ5);
+        Assert.True(small.CanDelete);
+        await Open(client).DownloadAsync(SmallQ5);
+        await small.DeleteCommand.ExecuteAsync(null);
+        Assert.True(small.IsInstalled);
+        Assert.True(small.IsSelected);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SeparateServicesSerializeOperationsOnlyForTheSameModel(bool delete)
+    {
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var first = new HttpClient(new ModelHandler(async (request, token) =>
+        {
+            started.SetResult();
+            await release.Task.WaitAsync(token);
+            return RespondWithModel(request);
+        }));
+        using var second = new HttpClient(new ModelHandler(request =>
+        {
+            Assert.Equal(WhisperModelCatalog.Models.Single(m => m.Id == BaseQ5).DownloadUrl, request.RequestUri?.AbsoluteUri);
+            return RespondWithModel(request);
+        }));
+        var download = Open(first).DownloadAsync(SmallQ5);
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        var other = Open(second);
+        var pending = delete ? other.DeleteAsync(SmallQ5) : other.DownloadAsync(SmallQ5);
+        try
+        {
+            await other.DownloadAsync(BaseQ5).WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.False(pending.IsCompleted);
+        }
+        finally { release.TrySetResult(); }
+        await Task.WhenAll(download, pending).WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(!delete, other.IsInstalled(SmallQ5));
+    }
+
+    [Fact]
     public async Task CancelledDownloadWithAllBytesCanVerifyAndInstallOnRetryWithoutNetwork()
     {
         using var client = new HttpClient(new ModelHandler(RespondWithModel));

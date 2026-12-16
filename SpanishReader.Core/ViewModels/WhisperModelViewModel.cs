@@ -24,6 +24,10 @@ public partial class WhisperModelViewModel
     public partial bool IsInstalled { get; private set; } = service.IsInstalled(definition.Id);
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanDelete))]
+    public partial bool HasPartialDownload { get; private set; }
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanSelect), nameof(CanDelete))]
     public partial bool IsSelected { get; internal set; }
 
@@ -46,16 +50,20 @@ public partial class WhisperModelViewModel
     public string Status => IsInstalled ? "Downloaded" : DownloadStatus;
     public bool CanDownload => !IsBusy && !IsInstalled;
     public bool CanSelect => !IsBusy && IsInstalled && !IsSelected;
-    public bool CanDelete => !IsBusy && (IsInstalled || (_retryDelete && IsSelected));
+    public bool CanDelete => !IsBusy && (IsInstalled || HasPartialDownload || (_retryDelete && IsSelected));
 
     internal void RefreshInstallation()
     {
         bool installed = service.IsInstalled(Id);
-        if (installed == IsInstalled) return;
+        bool partial = service.HasPartialDownload(Id);
+        if (installed == IsInstalled && partial == HasPartialDownload) return;
 
-        DownloadStatus = "Not downloaded";
-        DownloadLabel = "Download";
+        HasPartialDownload = partial;
         IsInstalled = installed;
+        // Keep the specific failure or cancellation feedback from the current attempt.
+        if (partial && !installed && IsDownloading) return;
+        DownloadStatus = partial ? "Download paused" : "Not downloaded";
+        DownloadLabel = partial ? "Resume download" : "Download";
     }
 
     [RelayCommand]
@@ -96,8 +104,8 @@ public partial class WhisperModelViewModel
         finally
         {
             _downloadCancellation = null;
-            IsDownloading = false;
             RefreshInstallation();
+            IsDownloading = false;
             if (IsInstalled) ProgressPercent = 100;
             IsBusy = false;
         }
@@ -110,7 +118,14 @@ public partial class WhisperModelViewModel
     private Task SelectAsync() => CanSelect ? UpdateModelAsync(() => service.SelectAsync(Id)) : Task.CompletedTask;
 
     [RelayCommand]
-    private Task DeleteAsync() => CanDelete ? UpdateModelAsync(() => service.DeleteAsync(Id), isDelete: true) : Task.CompletedTask;
+    private Task DeleteAsync()
+    {
+        if (!CanDelete) return Task.CompletedTask;
+        if (!IsInstalled && HasPartialDownload)
+            return UpdateModelAsync(() => service.DiscardPartialAsync(Id));
+
+        return UpdateModelAsync(() => service.DeleteAsync(Id), isDelete: true);
+    }
 
     private async Task UpdateModelAsync(Func<Task> action, bool isDelete = false)
     {

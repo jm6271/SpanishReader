@@ -38,17 +38,24 @@ public sealed partial class SettingsPage : Page, INavigationAware
     private async void OnDeleteWhisperClicked(object sender, RoutedEventArgs e)
     {
         if (sender is Button { Tag: WhisperModelViewModel model })
-            await ConfirmDeleteAsync(model.CanDelete, model.DeleteCommand, $"Delete {model.Name}?");
+        {
+            if (model.HasPartialDownload && !model.IsInstalled)
+                await ConfirmDeleteAsync(model.CanDelete, model.DeleteCommand, $"Discard {model.Name} download?",
+                    "The incomplete download will be removed. Downloading again will start from the beginning.");
+            else
+                await ConfirmDeleteAsync(model.CanDelete, model.DeleteCommand, $"Delete {model.Name}?");
+        }
     }
 
-    private async Task ConfirmDeleteAsync(bool canDelete, IAsyncRelayCommand deleteCommand, string title)
+    private async Task ConfirmDeleteAsync(bool canDelete, IAsyncRelayCommand deleteCommand, string title,
+        string message = "The downloaded model will be removed from this device.")
     {
         if (!canDelete) return;
         var answer = await new ContentDialog
         {
             XamlRoot = XamlRoot,
             Title = title,
-            Content = "The downloaded model will be removed from this device.",
+            Content = message,
             PrimaryButtonText = "Delete",
             CloseButtonText = "Cancel",
             DefaultButton = ContentDialogButton.Close

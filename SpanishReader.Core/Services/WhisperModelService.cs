@@ -27,25 +27,36 @@ public sealed class WhisperModelService
 
     public async Task<WhisperModelId?> GetSelectedModelAsync(CancellationToken cancellationToken = default)
     {
-        using var preferenceLock = await AcquirePreferenceLockAsync(cancellationToken).ConfigureAwait(false);
+        using var preferenceLock = await AcquireLockAsync(_preferenceLockPath, cancellationToken).ConfigureAwait(false);
         return ReadSelection();
     }
 
     public bool IsInstalled(WhisperModelId id) => _models[id].Download.IsInstalled;
+    public bool HasPartialDownload(WhisperModelId id) => File.Exists(_models[id].Download.PartialPath);
     public bool IsInUse(WhisperModelId id) => Volatile.Read(ref _models[id].LeaseCount) > 0;
 
     public async Task DownloadAsync(WhisperModelId id, IProgress<(long Received, long? Total)>? progress = null,
         CancellationToken cancellationToken = default)
     {
         ModelFiles model = _models[id];
-        await model.OperationGate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try { await model.Download.DownloadAsync(progress, cancellationToken).ConfigureAwait(false); }
-        finally { model.OperationGate.Release(); }
+        // All instances use the same partial path. Hold the lock from the first
+        // offset check through verification and publication of the final file.
+        using var operation = await AcquireLockAsync(model.LockPath, cancellationToken).ConfigureAwait(false);
+        await model.Download.DownloadAsync(progress, cancellationToken).ConfigureAwait(false);
+    }
+
+    internal async Task DiscardPartialAsync(WhisperModelId id, CancellationToken cancellationToken = default)
+    {
+        ModelFiles model = _models[id];
+        using var operation = await AcquireLockAsync(model.LockPath, cancellationToken).ConfigureAwait(false);
+        // Another instance may have finished installing while confirmation was open.
+        // Discarding a partial must never remove that installation or change selection.
+        File.Delete(model.Download.PartialPath);
     }
 
     public async Task SelectAsync(WhisperModelId id, CancellationToken cancellationToken = default)
     {
-        using var preferenceLock = await AcquirePreferenceLockAsync(cancellationToken).ConfigureAwait(false);
+        using var preferenceLock = await AcquireLockAsync(_preferenceLockPath, cancellationToken).ConfigureAwait(false);
         if (!IsInstalled(id))
             throw MissingModel(_models[id].Download.ModelPath);
 
@@ -55,7 +66,7 @@ public sealed class WhisperModelService
     /// <summary>Keep this lease for the full import to keep its model available.</summary>
     public async Task<WhisperModelLease> AcquireSelectedModelAsync(CancellationToken cancellationToken = default)
     {
-        using var preferenceLock = await AcquirePreferenceLockAsync(cancellationToken).ConfigureAwait(false);
+        using var preferenceLock = await AcquireLockAsync(_preferenceLockPath, cancellationToken).ConfigureAwait(false);
         var id = ReadSelection() ?? throw new InvalidOperationException("Select a Whisper model in Settings.");
         ModelFiles model = _models[id];
         string path = model.Download.ModelPath;
@@ -77,32 +88,28 @@ public sealed class WhisperModelService
     {
         ModelFiles model = _models[id];
         // Wait for this model's download before taking the shared preference lock.
-        await model.OperationGate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
-        {
-            using var preferenceLock = await AcquirePreferenceLockAsync(cancellationToken).ConfigureAwait(false);
-            if (IsInUse(id))
-                throw new InvalidOperationException("The Whisper model is in use by an import.");
+        using var operation = await AcquireLockAsync(model.LockPath, cancellationToken).ConfigureAwait(false);
+        using var preferenceLock = await AcquireLockAsync(_preferenceLockPath, cancellationToken).ConfigureAwait(false);
+        if (IsInUse(id))
+            throw new InvalidOperationException("The Whisper model is in use by an import.");
 
-            // Keep the check, deletion, and preference update together so another
-            // instance cannot select a different model between them.
-            bool clearSelection = ReadSelection() == id;
-            await model.Download.DeleteAsync(cancellationToken).ConfigureAwait(false);
-            if (clearSelection)
-                SaveSelection(null);
-        }
-        finally { model.OperationGate.Release(); }
+        // Keep the check, deletion, and preference update together so another
+        // instance cannot select a different model between them.
+        bool clearSelection = ReadSelection() == id;
+        await model.Download.DeleteAsync(cancellationToken).ConfigureAwait(false);
+        if (clearSelection)
+            SaveSelection(null);
     }
 
-    private async Task<FileStream> AcquirePreferenceLockAsync(CancellationToken cancellationToken = default)
+    private static async Task<FileStream> AcquireLockAsync(string path, CancellationToken cancellationToken)
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(_preferenceLockPath)!);
-        // Keep a stable lock file beside the replaceable preference file. Closing
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        // Keep a stable lock file beside the replaceable data file. Closing
         // the handle releases the lock, including when the owning process exits.
         while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            try { return File.Open(_preferenceLockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
+            try { return File.Open(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
             catch (IOException exception) when (OperatingSystem.IsWindows()
                 ? exception.HResult == unchecked((int)0x80070020) // ERROR_SHARING_VIOLATION
                 : exception.HResult is 11 or 35) // EWOULDBLOCK on Linux or macOS
@@ -150,7 +157,7 @@ public sealed class WhisperModelService
     private sealed class ModelFiles(ModelDownloadService download)
     {
         public ModelDownloadService Download { get; } = download;
-        public SemaphoreSlim OperationGate { get; } = new(1, 1);
+        public string LockPath => Download.ModelPath + ".lock";
         public int LeaseCount;
     }
 }
