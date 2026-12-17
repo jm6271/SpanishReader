@@ -14,6 +14,7 @@ public partial class PodcastImportViewModel(PodcastImportService importer, IPodc
 
     [ObservableProperty] public partial string AudioFileName { get; private set; } = string.Empty;
     [ObservableProperty] public partial string Title { get; set; } = string.Empty;
+    [ObservableProperty] public partial string PodcastTitle { get; set; } = string.Empty;
     [ObservableProperty] public partial string ErrorMessage { get; private set; } = string.Empty;
     [ObservableProperty] public partial bool NeedsModel { get; private set; }
     [ObservableProperty] public partial bool WasCancelled { get; private set; }
@@ -98,7 +99,7 @@ public partial class PodcastImportViewModel(PodcastImportService importer, IPodc
         if (string.IsNullOrEmpty(_sourcePath) || string.IsNullOrWhiteSpace(Title))
         {
             ErrorMessage = string.IsNullOrEmpty(_sourcePath)
-                ? "Choose a local MP3, M4A, or WAV file." : "Enter a title for the podcast.";
+                ? "Choose a local MP3, M4A, or WAV file." : "Enter an episode title.";
             return;
         }
 
@@ -113,7 +114,7 @@ public partial class PodcastImportViewModel(PodcastImportService importer, IPodc
         PodcastEpisodeSummary saved;
         try
         {
-            saved = await importer.ImportAsync(_sourcePath, Title, updates, cancellation.Token);
+            saved = await importer.ImportAsync(_sourcePath, Title, updates, cancellation.Token, PodcastTitle);
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {
@@ -140,7 +141,7 @@ public partial class PodcastImportViewModel(PodcastImportService importer, IPodc
 
         // Clear the committed draft before navigating, even if the Library reload fails.
         _sourcePath = null;
-        AudioFileName = Title = string.Empty;
+        AudioFileName = Title = PodcastTitle = string.Empty;
         navigation.Navigate<MainPageViewModel>(saved);
     }
 

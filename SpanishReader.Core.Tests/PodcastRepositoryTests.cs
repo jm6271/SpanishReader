@@ -52,7 +52,7 @@ public sealed class PodcastRepositoryTests : IDisposable
         Assert.Equal("Hola.", sentence.SpanishText);
         Assert.Equal("Hello.", sentence.EnglishText);
         Assert.Equal(sample.Id, QueryScalar("SELECT BundleId FROM ImportedBundledStories;"));
-        Assert.Equal(5L, QueryScalar("PRAGMA user_version;"));
+        Assert.Equal(6L, QueryScalar("PRAGMA user_version;"));
         Assert.Null(QueryScalar("PRAGMA foreign_key_check;"));
         Assert.Equal(saved, Assert.Single(await reopened.GetEpisodeSummariesAsync()));
         Assert.Equal("El episodio", saved.Title);
@@ -69,7 +69,7 @@ public sealed class PodcastRepositoryTests : IDisposable
         Assert.False(File.Exists(DatabasePath));
         IPodcastRepository repository = new SqliteStoryRepository(DatabasePath);
         Assert.Empty(await repository.GetEpisodeSummariesAsync());
-        Assert.Equal(5L, QueryScalar("PRAGMA user_version;"));
+        Assert.Equal(6L, QueryScalar("PRAGMA user_version;"));
 
         var before = DateTime.UtcNow;
         var first = await repository.AddEpisodeAsync("Primero", AudioPath, Transcript);
@@ -85,6 +85,32 @@ public sealed class PodcastRepositoryTests : IDisposable
         Assert.Equal(second, episode.Summary);
         Assert.Equal(Transcript[2], Assert.Single(episode.Sentences));
         Assert.Null(await reopened.GetEpisodeAsync(long.MaxValue));
+    }
+
+    [Fact]
+    public async Task VersionFiveEpisodesCanBeEditedAndClearedWithoutChangingAudioOrTranscript()
+    {
+        var transcript = Transcript;
+        var original = await new SqliteStoryRepository(DatabasePath).AddEpisodeAsync("Episodio", AudioPath, transcript);
+        // Restore the version-five podcast schema while keeping a populated episode and transcript.
+        ExecuteSql("ALTER TABLE PodcastEpisodes DROP COLUMN PodcastTitle; PRAGMA user_version = 5;");
+
+        var repository = new SqliteStoryRepository(DatabasePath);
+        Assert.Equal(original, Assert.Single(await repository.GetEpisodeSummariesAsync()));
+        Assert.Equal(6L, QueryScalar("PRAGMA user_version;"));
+
+        var updated = original with { Title = "Nuevo episodio", PodcastTitle = "Mi podcast" };
+        Assert.Equal(updated, await repository.UpdateEpisodeTitlesAsync(original.Id, " Nuevo episodio ", " Mi podcast "));
+        var reopened = new SqliteStoryRepository(DatabasePath);
+        Assert.Equal(updated, Assert.Single(await reopened.GetEpisodeSummariesAsync()));
+        var episode = Assert.IsType<PodcastEpisode>(await reopened.GetEpisodeAsync(original.Id));
+        Assert.Equal(updated, episode.Summary);
+        Assert.Equal(transcript, episode.Sentences);
+
+        var cleared = updated with { PodcastTitle = null };
+        Assert.Equal(cleared, await reopened.UpdateEpisodeTitlesAsync(original.Id, updated.Title, " \t "));
+        Assert.Equal(cleared, Assert.Single(await reopened.GetEpisodeSummariesAsync()));
+        Assert.Null(await reopened.UpdateEpisodeTitlesAsync(long.MaxValue, updated.Title, null));
     }
 
     [Fact]

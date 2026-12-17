@@ -29,6 +29,7 @@ public sealed class LibraryItem
     public long Id => Story?.Id ?? Podcast!.Id;
     public string Title => Story?.Title ?? Podcast!.Title;
     public string EnglishTitle => Story?.EnglishTitle ?? string.Empty;
+    public string PodcastTitle => Podcast?.PodcastTitle ?? string.Empty;
     public string Author => Story?.Author ?? string.Empty;
     public DateTime DateAdded => Story?.DateAdded ?? Podcast!.DateAdded;
     public CEFR? Level => Story?.Level;

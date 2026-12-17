@@ -293,6 +293,10 @@
                                                    Foreground="{ThemeResource ReaderMutedBrush}"
                                                    FontFamily="Georgia" FontStyle="Italic" FontSize="15" Margin="0,3,12,0" TextWrapping="Wrap"
                                                    Visibility="{x:Bind local:UiHelpers.WhenHasText(EnglishTitle), Mode=OneTime}" />
+                                        <TextBlock Grid.Row="1" Text="{x:Bind PodcastTitle, Mode=OneTime}"
+                                                   Foreground="{ThemeResource ReaderMutedBrush}"
+                                                   FontFamily="Georgia" FontStyle="Italic" FontSize="15" Margin="0,3,12,0" TextWrapping="Wrap"
+                                                   Visibility="{x:Bind local:UiHelpers.WhenHasText(PodcastTitle), Mode=OneTime}" />
 
                                         <TextBlock Grid.Column="0" Grid.Row="2" Margin="0,4,12,0" FontSize="12" TextWrapping="Wrap"
                                                    Foreground="{ThemeResource ReaderMutedBrush}"
@@ -324,6 +328,11 @@
                                                     <MenuFlyoutItem Text="Edit" Tag="{x:Bind Story, Mode=OneTime}" Click="OnEditStoryClicked"
                                                                     Visibility="{x:Bind local:UiHelpers.When(IsStory), Mode=OneTime}"
                                                                     AutomationProperties.AutomationId="EditStory">
+                                                        <MenuFlyoutItem.Icon><SymbolIcon Symbol="Edit" /></MenuFlyoutItem.Icon>
+                                                    </MenuFlyoutItem>
+                                                    <MenuFlyoutItem Text="Edit" Tag="{x:Bind Podcast, Mode=OneTime}" Click="OnEditPodcastClicked"
+                                                                    Visibility="{x:Bind local:UiHelpers.WhenNot(IsStory), Mode=OneTime}"
+                                                                    AutomationProperties.AutomationId="EditPodcast">
                                                         <MenuFlyoutItem.Icon><SymbolIcon Symbol="Edit" /></MenuFlyoutItem.Icon>
                                                     </MenuFlyoutItem>
                                                     <MenuFlyoutItem Text="Delete" Tag="{x:Bind}" Click="OnDeleteItemClicked"

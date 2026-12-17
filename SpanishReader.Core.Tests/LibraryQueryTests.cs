@@ -67,6 +67,17 @@ public class LibraryQueryTests
     }
 
     [Fact]
+    public void FindsEpisodesByPodcastTitleWhenEpisodeTitleDoesNotMatch()
+    {
+        var episode = new LibraryItem(new PodcastEpisodeSummary(
+            4, "El viaje", "podcasts/4.mp3", new DateTime(2026, 1, 4), "Voces en español"));
+
+        var result = LibraryQuery.Apply([.. MixedItems, episode], searchText: "  vOCES  ");
+
+        Assert.Same(episode, Assert.Single(result.Items));
+    }
+
+    [Fact]
     public void DistinguishesAnEmptyLibraryFromAQueryWithoutMatches()
     {
         var empty = LibraryQuery.Apply([], searchText: "podcast");

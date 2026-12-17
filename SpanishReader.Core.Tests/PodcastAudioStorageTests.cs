@@ -284,12 +284,14 @@ public sealed class PodcastAudioStorageTests : IDisposable
     private sealed class ObserveSaveRepository(IPodcastRepository repository, Func<string, Task> observe) : IPodcastRepository
     {
         public async Task<PodcastEpisodeSummary> AddEpisodeAsync(
-            string title, string relativeAudioPath, IReadOnlyList<PodcastSentence> sentences)
+            string title, string relativeAudioPath, IReadOnlyList<PodcastSentence> sentences, string? podcastTitle = null)
         {
             await observe(relativeAudioPath);
-            return await repository.AddEpisodeAsync(title, relativeAudioPath, sentences);
+            return await repository.AddEpisodeAsync(title, relativeAudioPath, sentences, podcastTitle);
         }
 
+        public Task<PodcastEpisodeSummary?> UpdateEpisodeTitlesAsync(long episodeId, string title, string? podcastTitle) =>
+            repository.UpdateEpisodeTitlesAsync(episodeId, title, podcastTitle);
         public Task<IReadOnlyList<PodcastEpisodeSummary>> GetEpisodeSummariesAsync() => repository.GetEpisodeSummariesAsync();
         public Task<PodcastEpisode?> GetEpisodeAsync(long episodeId) => repository.GetEpisodeAsync(episodeId);
         public Task DeleteEpisodeAsync(long episodeId) => repository.DeleteEpisodeAsync(episodeId);

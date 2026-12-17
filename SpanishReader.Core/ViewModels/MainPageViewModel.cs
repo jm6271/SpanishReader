@@ -170,6 +170,37 @@ public partial class MainPageViewModel(IStoryRepository storyRepository, IPodcas
         if (story is not null) navigationService.Navigate<EditStoryPageViewModel>(story);
     }
 
+    public async Task<string> SavePodcastTitlesAsync(long episodeId, string title, string? podcastTitle)
+    {
+        if (string.IsNullOrWhiteSpace(title)) return "Enter an episode title.";
+
+        PodcastEpisodeSummary? saved;
+        try
+        {
+            saved = await podcastRepository.UpdateEpisodeTitlesAsync(episodeId, title, podcastTitle);
+        }
+        catch (Exception)
+        {
+            return "The episode could not be updated. Please try again.";
+        }
+
+        if (saved is null) return "This episode no longer exists in your library.";
+
+        // A read that started before the edit may contain the old titles. Request
+        // a fresh snapshot in that case and update the current list immediately.
+        if (IsLoading) _reloadRequested = true;
+        var updatedItem = new LibraryItem(saved);
+        var index = _allItems.FindIndex(item => item.Key == updatedItem.Key);
+        if (index >= 0)
+        {
+            _allItems[index] = updatedItem;
+            RefreshVisibleItems();
+        }
+        ImportWarningMessage = ActionWarningMessage = ActionErrorMessage = string.Empty;
+        SuccessMessage = $"Updated “{saved.Title}”.";
+        return string.Empty;
+    }
+
     // The WinUI page asks for confirmation before executing this command.
     [RelayCommand(CanExecute = nameof(CanUseLibrary))]
     private async Task DeleteItemAsync(LibraryItem? item)

@@ -185,10 +185,14 @@
                                            Visibility="{x:Bind local:UiHelpers.WhenHasText(Podcast.AudioFileName), Mode=OneWay}"
                                            AutomationProperties.AutomationId="PodcastAudioFile" AutomationProperties.LiveSetting="Polite" />
                             </StackPanel>
-                            <TextBox Header="Title" Style="{StaticResource ReaderFormTextBoxStyle}" Language="es-MX"
+                            <TextBox Header="Episode title" Style="{StaticResource ReaderFormTextBoxStyle}" Language="es-MX"
                                      Text="{x:Bind Podcast.Title, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                      IsEnabled="{x:Bind Podcast.CanEdit, Mode=OneWay}"
                                      AutomationProperties.AutomationId="PodcastTitle" />
+                            <TextBox Header="Podcast title (optional)" Style="{StaticResource ReaderFormTextBoxStyle}" Language="es-MX"
+                                     Text="{x:Bind Podcast.PodcastTitle, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                     IsEnabled="{x:Bind Podcast.CanEdit, Mode=OneWay}"
+                                     AutomationProperties.AutomationId="PodcastSeriesTitle" />
                         </StackPanel>
                     </ScrollViewer>
 

@@ -213,7 +213,8 @@ public sealed class PodcastAudioStorage(string appDataDirectory, IPodcastReposit
         public string AudioPath { get; }
 
         /// <summary>Moves the audio into place, then publishes its episode and transcript. Consumes this lease.</summary>
-        public async Task<PodcastEpisodeSummary> SaveAsync(string title, IReadOnlyList<PodcastSentence> sentences)
+        public async Task<PodcastEpisodeSummary> SaveAsync(string title, IReadOnlyList<PodcastSentence> sentences,
+            string? podcastTitle = null)
         {
             using var storageLock = await _storage.AcquireStorageLockAsync().ConfigureAwait(false);
             var lease = Interlocked.Exchange(ref _lease, null);
@@ -223,7 +224,7 @@ public sealed class PodcastAudioStorage(string appDataDirectory, IPodcastReposit
             {
                 lease.Dispose();
                 File.Move(AudioPath, Path.Combine(_storage._directory, _fileName));
-                return await _storage._repository.AddEpisodeAsync(title, relativePath, sentences).ConfigureAwait(false);
+                return await _storage._repository.AddEpisodeAsync(title, relativePath, sentences, podcastTitle).ConfigureAwait(false);
             }
             catch
             {

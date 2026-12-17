@@ -39,7 +39,9 @@ namespace SpanishReader.Views
         {
             // Name the focusable row itself, including when the list reuses its container.
             if (!e.InRecycleQueue && e.Item is LibraryItem item)
-                AutomationProperties.SetName(e.ItemContainer, $"{item.Title}, {item.MediaType}");
+                AutomationProperties.SetName(e.ItemContainer, item.PodcastTitle.Length == 0
+                    ? $"{item.Title}, {item.MediaType}"
+                    : $"{item.Title}, {item.PodcastTitle}, {item.MediaType}");
         }
 
         public static bool IsSortSelected(LibrarySortOrder selected, string value) => selected.ToString() == value;
@@ -76,6 +78,60 @@ namespace SpanishReader.Views
         {
             if (sender is MenuFlyoutItem { Tag: Story story } && ViewModel.EditStoryCommand.CanExecute(story))
                 ViewModel.EditStoryCommand.Execute(story);
+        }
+
+        private async void OnEditPodcastClicked(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)
+        {
+            if (_dialogOpen || !ViewModel.CanUseLibrary ||
+                sender is not MenuFlyoutItem { Tag: PodcastEpisodeSummary podcast }) return;
+
+            _dialogOpen = true;
+            try
+            {
+                var episodeTitle = new TextBox { Header = "Episode title", Text = podcast.Title, Language = "es-MX" };
+                var podcastTitle = new TextBox
+                {
+                    Header = "Podcast title (optional)", Text = podcast.PodcastTitle ?? string.Empty, Language = "es-MX"
+                };
+                AutomationProperties.SetAutomationId(episodeTitle, "EditPodcastEpisodeTitle");
+                AutomationProperties.SetAutomationId(podcastTitle, "EditPodcastSeriesTitle");
+                var error = new InfoBar { Severity = InfoBarSeverity.Error, IsClosable = false };
+                var fields = new StackPanel { Spacing = 12, Children = { episodeTitle, podcastTitle, error } };
+                var dialog = new ContentDialog
+                {
+                    XamlRoot = XamlRoot,
+                    RequestedTheme = ActualTheme,
+                    Title = "Edit podcast episode",
+                    Content = fields,
+                    PrimaryButtonText = "Save",
+                    CloseButtonText = "Cancel",
+                    DefaultButton = ContentDialogButton.Primary
+                };
+                episodeTitle.TextChanged += (_, _) =>
+                    dialog.IsPrimaryButtonEnabled = !string.IsNullOrWhiteSpace(episodeTitle.Text);
+                dialog.PrimaryButtonClick += async (_, args) =>
+                {
+                    // Keep the dialog open while saving, and preserve the draft on failure.
+                    var deferral = args.GetDeferral();
+                    try
+                    {
+                        episodeTitle.IsEnabled = podcastTitle.IsEnabled = dialog.IsPrimaryButtonEnabled = false;
+                        error.Message = await ViewModel.SavePodcastTitlesAsync(podcast.Id, episodeTitle.Text, podcastTitle.Text);
+                        args.Cancel = error.IsOpen = error.Message.Length > 0;
+                    }
+                    finally
+                    {
+                        episodeTitle.IsEnabled = podcastTitle.IsEnabled = true;
+                        dialog.IsPrimaryButtonEnabled = !string.IsNullOrWhiteSpace(episodeTitle.Text);
+                        deferral.Complete();
+                    }
+                };
+                await dialog.ShowAsync();
+            }
+            finally
+            {
+                _dialogOpen = false;
+            }
         }
 
         private async void OnDeleteItemClicked(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)
