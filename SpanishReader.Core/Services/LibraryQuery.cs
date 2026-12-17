@@ -46,6 +46,7 @@ public static class LibraryQuery
 
     private static bool MatchesSearch(LibraryItem item, string query) =>
         query.Length == 0 || item.Title.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+        item.PodcastTitle.Contains(query, StringComparison.OrdinalIgnoreCase) ||
         (item.Story is { } story &&
          (story.EnglishTitle.Contains(query, StringComparison.OrdinalIgnoreCase) ||
           story.Author.Contains(query, StringComparison.OrdinalIgnoreCase)));

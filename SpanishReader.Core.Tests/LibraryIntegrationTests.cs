@@ -240,7 +240,9 @@ internal static class LibraryTestSetup
 
         public Task<IReadOnlyList<PodcastEpisodeSummary>> GetEpisodeSummariesAsync() => Read();
         public Task<PodcastEpisodeSummary> AddEpisodeAsync(string title, string relativeAudioPath,
-            IReadOnlyList<PodcastSentence> sentences) => throw new NotSupportedException();
+            IReadOnlyList<PodcastSentence> sentences, string? podcastTitle = null) => throw new NotSupportedException();
+        public Task<PodcastEpisodeSummary?> UpdateEpisodeTitlesAsync(long episodeId, string title, string? podcastTitle) =>
+            throw new NotSupportedException();
         public Task<PodcastEpisode?> GetEpisodeAsync(long episodeId) => throw new NotSupportedException();
         public Task DeleteEpisodeAsync(long episodeId) => throw new NotSupportedException();
     }

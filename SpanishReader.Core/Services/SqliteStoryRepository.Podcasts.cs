@@ -7,7 +7,7 @@ namespace SpanishReader.Core.Services;
 public sealed partial class SqliteStoryRepository
 {
     public Task<PodcastEpisodeSummary> AddEpisodeAsync(
-        string title, string relativeAudioPath, IReadOnlyList<PodcastSentence> sentences)
+        string title, string relativeAudioPath, IReadOnlyList<PodcastSentence> sentences, string? podcastTitle = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(title);
         ArgumentException.ThrowIfNullOrWhiteSpace(relativeAudioPath);
@@ -30,16 +30,18 @@ public sealed partial class SqliteStoryRepository
 
         var dateAdded = DateTime.UtcNow;
         title = title.Trim();
+        podcastTitle = NormalizePodcastTitle(podcastTitle);
         return ExecuteAsync(connection =>
         {
             using var transaction = connection.BeginTransaction();
             using var command = connection.CreateCommand();
             command.Transaction = transaction;
             command.CommandText = """
-                INSERT INTO PodcastEpisodes (Title, RelativeAudioPath, DateAdded)
-                VALUES ($title, $audioPath, $date) RETURNING Id;
+                INSERT INTO PodcastEpisodes (Title, RelativeAudioPath, DateAdded, PodcastTitle)
+                VALUES ($title, $audioPath, $date, $podcastTitle) RETURNING Id;
                 """;
             command.Parameters.AddWithValue("$title", title);
+            command.Parameters.AddWithValue("$podcastTitle", (object?)podcastTitle ?? DBNull.Value);
             command.Parameters.AddWithValue("$audioPath", relativeAudioPath);
             command.Parameters.AddWithValue("$date", dateAdded.ToString("O", CultureInfo.InvariantCulture));
             var episodeId = (long)command.ExecuteScalar()!;
@@ -68,7 +70,27 @@ public sealed partial class SqliteStoryRepository
 
             // A failed sentence insert rolls back the episode and all prior sentences.
             transaction.Commit();
-            return new PodcastEpisodeSummary(episodeId, title, relativeAudioPath, dateAdded);
+            return new PodcastEpisodeSummary(episodeId, title, relativeAudioPath, dateAdded, podcastTitle);
+        });
+    }
+
+    public Task<PodcastEpisodeSummary?> UpdateEpisodeTitlesAsync(long episodeId, string title, string? podcastTitle)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(episodeId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(title);
+        return ExecuteAsync<PodcastEpisodeSummary?>(connection =>
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = """
+                UPDATE PodcastEpisodes SET Title = $title, PodcastTitle = $podcastTitle
+                WHERE Id = $id
+                RETURNING Id, Title, RelativeAudioPath, DateAdded, PodcastTitle;
+                """;
+            command.Parameters.AddWithValue("$id", episodeId);
+            command.Parameters.AddWithValue("$title", title.Trim());
+            command.Parameters.AddWithValue("$podcastTitle", (object?)NormalizePodcastTitle(podcastTitle) ?? DBNull.Value);
+            using var reader = command.ExecuteReader();
+            return reader.Read() ? ReadEpisodeSummary(reader) : null;
         });
     }
 
@@ -77,7 +99,7 @@ public sealed partial class SqliteStoryRepository
         {
             using var command = connection.CreateCommand();
             command.CommandText = """
-                SELECT Id, Title, RelativeAudioPath, DateAdded
+                SELECT Id, Title, RelativeAudioPath, DateAdded, PodcastTitle
                 FROM PodcastEpisodes ORDER BY DateAdded DESC, Id DESC;
                 """;
             using var reader = command.ExecuteReader();
@@ -95,7 +117,7 @@ public sealed partial class SqliteStoryRepository
             using var command = connection.CreateCommand();
             // One query keeps the metadata and transcript in the same read snapshot.
             command.CommandText = """
-                SELECT e.Id, e.Title, e.RelativeAudioPath, e.DateAdded,
+                SELECT e.Id, e.Title, e.RelativeAudioPath, e.DateAdded, e.PodcastTitle,
                        s.SpanishText, s.EnglishText, s.StartTicks, s.EndTicks
                 FROM PodcastEpisodes e JOIN PodcastSentences s ON s.EpisodeId = e.Id
                 WHERE e.Id = $id ORDER BY s.Position;
@@ -109,8 +131,8 @@ public sealed partial class SqliteStoryRepository
             var sentences = new List<PodcastSentence>();
             do
             {
-                sentences.Add(new PodcastSentence(reader.GetString(4), reader.GetString(5),
-                    TimeSpan.FromTicks(reader.GetInt64(6)), TimeSpan.FromTicks(reader.GetInt64(7))));
+                sentences.Add(new PodcastSentence(reader.GetString(5), reader.GetString(6),
+                    TimeSpan.FromTicks(reader.GetInt64(7)), TimeSpan.FromTicks(reader.GetInt64(8))));
             } while (reader.Read());
             return new PodcastEpisode(summary, sentences.AsReadOnly());
         });
@@ -131,5 +153,9 @@ public sealed partial class SqliteStoryRepository
 
     private static PodcastEpisodeSummary ReadEpisodeSummary(SqliteDataReader reader) =>
         new(reader.GetInt64(0), reader.GetString(1), reader.GetString(2),
-            DateTime.Parse(reader.GetString(3), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind));
+            DateTime.Parse(reader.GetString(3), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind),
+            reader.IsDBNull(4) ? null : reader.GetString(4));
+
+    private static string? NormalizePodcastTitle(string? title) =>
+        string.IsNullOrWhiteSpace(title) ? null : title.Trim();
 }

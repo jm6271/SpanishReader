@@ -106,9 +106,11 @@ public sealed class PodcastImportTests : IDisposable
             }
         });
 
-        var saved = await _import.ImportAsync(SourcePath, "  Mi podcast  ", progress, cancellation.Token);
+        var saved = await _import.ImportAsync(SourcePath, "  Mi podcast  ", progress, cancellation.Token,
+            podcastTitle: "  Voces en español  ");
 
         Assert.Equal("Mi podcast", saved.Title);
+        Assert.Equal("Voces en español", saved.PodcastTitle);
         Assert.Equal(saved, Assert.Single(await _repository.GetEpisodeSummariesAsync()));
         var episode = Assert.IsType<PodcastEpisode>(await _repository.GetEpisodeAsync(saved.Id));
         // The last transcription ends after the decoded audio. Its saved end

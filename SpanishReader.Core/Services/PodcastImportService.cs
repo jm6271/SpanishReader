@@ -13,7 +13,8 @@ public sealed class PodcastImportService(WhisperModelService models, PodcastAudi
 
     /// <summary>Returns the committed episode. Cancellation is accepted until the Saving stage starts.</summary>
     public async Task<PodcastEpisodeSummary> ImportAsync(string sourcePath, string title,
-        IProgress<PodcastImportProgress>? progress = null, CancellationToken cancellationToken = default)
+        IProgress<PodcastImportProgress>? progress = null, CancellationToken cancellationToken = default,
+        string? podcastTitle = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (Interlocked.CompareExchange(ref _importing, 1, 0) != 0)
@@ -22,13 +23,13 @@ public sealed class PodcastImportService(WhisperModelService models, PodcastAudi
         try
         {
             // Keep synchronous file access, native setup, and sentence mapping off the UI thread.
-            return await Task.Run(() => RunImportAsync(sourcePath, title, progress, cancellationToken), cancellationToken)
+            return await Task.Run(() => RunImportAsync(sourcePath, title, podcastTitle, progress, cancellationToken), cancellationToken)
                 .ConfigureAwait(false);
         }
         finally { Volatile.Write(ref _importing, 0); }
     }
 
-    private async Task<PodcastEpisodeSummary> RunImportAsync(string sourcePath, string title,
+    private async Task<PodcastEpisodeSummary> RunImportAsync(string sourcePath, string title, string? podcastTitle,
         IProgress<PodcastImportProgress>? progress, CancellationToken cancellationToken)
     {
         var stage = PodcastImportStage.CheckingModel;
@@ -41,7 +42,7 @@ public sealed class PodcastImportService(WhisperModelService models, PodcastAudi
             stage = PodcastImportStage.PreparingAudio;
             progress?.Report(new(stage));
             if (string.IsNullOrWhiteSpace(title))
-                throw new PodcastImportException(stage, "Enter a title for the podcast.");
+                throw new PodcastImportException(stage, "Enter an episode title.");
             using var staged = await storage.StageAsync(sourcePath, cancellationToken).ConfigureAwait(false);
 
             stage = PodcastImportStage.Transcribing;
@@ -93,7 +94,7 @@ public sealed class PodcastImportService(WhisperModelService models, PodcastAudi
             cancellationToken.ThrowIfCancellationRequested();
             stage = PodcastImportStage.Saving;
             progress?.Report(new(stage, TranscriptionNotice: device.Notice));
-            return await staged.SaveAsync(title.Trim(), translated).ConfigureAwait(false);
+            return await staged.SaveAsync(title.Trim(), translated, podcastTitle).ConfigureAwait(false);
 
             async Task TranscribeAsync()
             {

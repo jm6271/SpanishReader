@@ -277,7 +277,7 @@ public sealed partial class SqliteStoryRepository : IStoryRepository, IPodcastRe
         command.Transaction = transaction;
         command.CommandText = "PRAGMA user_version;";
         var version = (long)command.ExecuteScalar()!;
-        if (version > 5)
+        if (version > 6)
             throw new InvalidDataException("This database requires a newer version of SpanishReader.");
 
         if (version == 1)
@@ -374,6 +374,15 @@ public sealed partial class SqliteStoryRepository : IStoryRepository, IPodcastRe
                     PRIMARY KEY (EpisodeId, Position)
                 );
                 PRAGMA user_version = 5;
+                """;
+            command.ExecuteNonQuery();
+        }
+        if (version < 6)
+        {
+            // Existing episodes keep their metadata and transcripts, with no podcast title.
+            command.CommandText = """
+                ALTER TABLE PodcastEpisodes ADD COLUMN PodcastTitle TEXT;
+                PRAGMA user_version = 6;
                 """;
             command.ExecuteNonQuery();
         }
