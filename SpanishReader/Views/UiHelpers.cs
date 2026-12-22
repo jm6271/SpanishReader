@@ -17,4 +17,5 @@ public static class UiHelpers
     public static bool Not(bool value) => !value;
     public static bool HasText(string value) => !string.IsNullOrEmpty(value);
     public static Visibility WhenHasText(string value) => When(HasText(value));
+    public static Visibility WhenNoText(string value) => When(!HasText(value));
 }

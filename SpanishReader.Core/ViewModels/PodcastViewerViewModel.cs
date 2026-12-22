@@ -97,6 +97,8 @@ public partial class PodcastViewerViewModel(IPodcastRepository repository, Podca
         RefreshPlayback();
     }
 
+    public void SeekBy(TimeSpan offset) => Seek(playback.Position + offset);
+
     public void Seek(TimeSpan position)
     {
         if (!CanSeek)

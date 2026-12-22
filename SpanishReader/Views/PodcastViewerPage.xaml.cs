@@ -45,8 +45,26 @@ public sealed partial class PodcastViewerPage : Page, INavigationAware
 
     public void OnNavigatedFrom() => ViewModel.Deactivate();
 
+    private void OnPageSizeChanged(object sender, SizeChangedEventArgs args) =>
+        VisualStateManager.GoToState(this, args.NewSize.Width < 680 ? "Narrow" : "Wide", false);
+
     private void OnPlayPause(object sender, RoutedEventArgs args) => ViewModel.TogglePlayback();
-    private void OnSubtitleSelected(object sender, RoutedEventArgs args) => ViewModel.SelectSubtitle();
+
+    private void OnJumpBack(object sender, RoutedEventArgs args) => ViewModel.SeekBy(TimeSpan.FromSeconds(-10));
+
+    private void OnJumpForward(object sender, RoutedEventArgs args) => ViewModel.SeekBy(TimeSpan.FromSeconds(10));
+
+    private void OnSubtitleSelected(object sender, RoutedEventArgs args)
+    {
+        ViewModel.SelectSubtitle();
+        if (string.IsNullOrEmpty(ViewModel.EnglishText))
+            return;
+
+        // On a short window the translation can start below the visible subtitle.
+        // Measure the expanded notes before asking the scroll viewer to reveal them.
+        UpdateLayout();
+        TranslationSection.StartBringIntoView();
+    }
 
     private void OnSeekChanged(object sender, RangeBaseValueChangedEventArgs args)
     {
